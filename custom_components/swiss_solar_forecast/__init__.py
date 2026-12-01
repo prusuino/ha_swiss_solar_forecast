@@ -49,7 +49,12 @@ async def _async_leave_point_without_radiation(hass: HomeAssistant, entry: Solar
         points = await async_fetch_points(async_get_clientsession(hass))
         point = nearest_radiation_point(points, float(entry.data[CONF_POINT_LAT]), float(entry.data[CONF_POINT_LON]))
     except OgdError as err:
-        raise ConfigEntryNotReady(f"the forecast point list could not be read: {err}") from err
+        raise ConfigEntryNotReady(
+            f"the forecast point list could not be read: {err}",
+            translation_domain=DOMAIN,
+            translation_key="point_list_unreadable",
+            translation_placeholders={"error": str(err)},
+        ) from err
     _LOGGER.info("Forecast point %s carries no radiation, using %s instead", entry.data.get(CONF_POINT_NAME), point.name)
     # no update listener yet: this change reloads nothing
     hass.config_entries.async_update_entry(

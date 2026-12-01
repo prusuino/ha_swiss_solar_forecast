@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-01
 
-- **Quality scale: Silver.** The tests now cover more than 95 % of the code, and the test workflow fails below that; the sensor platform declares its parallel updates. Nothing changes in how the integration works.
+The first stable version: the forecast has run against a real plant for three weeks, and the integration reaches Gold on the quality scale.
+
+- **The best hours of the day.** A new sensor, *Start of the best 3 hours today*, gives the start of today's three hours in a row with the most forecast energy — the moment to start what can wait for the sun: the dishwasher, the washing machine, the boiler. It is a timestamp, so a time trigger can use it directly. Attributes: the end of these hours, their energy and their share of the day, the start for a run of one to six hours (`start_by_hours`), and tomorrow's three hours. It moves when a new model run moves the day; on a day without yield it is *unknown*.
+- **Quality scale: Gold.** The messages of a failed refresh — the MeteoSwiss data not readable, no model run published, a run without radiation for the point — now come from the translation files and appear in German, English, French and Italian. The tests cover more than 95 % of the code, and the test workflow fails below that; the sensor platform declares its parallel updates.
+- Nothing changes for existing entries: entities, values, settings and what was learned stay as they are. No additional traffic.
+- Tests for the best hours, the sensor and the translated messages.
 
 ## 0.7.0 — 2026-11-20
 

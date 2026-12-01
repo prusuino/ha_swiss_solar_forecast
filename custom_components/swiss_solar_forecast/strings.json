@@ -175,6 +175,9 @@
       "peak_power_tomorrow": {
         "name": "Peak power tomorrow"
       },
+      "best_hours_today": {
+        "name": "Start of the best 3 hours today"
+      },
       "typical_day_energy": {
         "name": "Typical day (cadastre)"
       },
@@ -235,6 +238,20 @@
     "forecast_unreachable": {
       "title": "Swiss Solar Forecast: forecast not readable",
       "description": "The MeteoSwiss open data could not be read for several refreshes in a row ({error}). Check your internet connection; if it is fine, the MeteoSwiss service is down or has changed. The sensors stay unavailable until then and recover on their own; this notice disappears with the next successful refresh."
+    }
+  },
+  "exceptions": {
+    "forecast_unreachable": {
+      "message": "The MeteoSwiss open data could not be read: {error}"
+    },
+    "no_forecast_run": {
+      "message": "MeteoSwiss has published no local forecast run for the last hours."
+    },
+    "no_radiation_in_run": {
+      "message": "The forecast run of {run} carries no global radiation for this point."
+    },
+    "point_list_unreadable": {
+      "message": "The list of forecast points could not be read: {error}"
     }
   }
 }

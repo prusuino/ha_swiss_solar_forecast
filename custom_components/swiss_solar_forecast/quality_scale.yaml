@@ -76,7 +76,9 @@ rules:
   entity-device-class: done
   entity-disabled-by-default: done
   entity-translations: done
-  exception-translations: todo
+  exception-translations:
+    status: done
+    comment: Every UpdateFailed and the ConfigEntryNotReady carry a translation key (exceptions in strings.json).
   icon-translations: done
   reconfiguration-flow: done
   repair-issues: done

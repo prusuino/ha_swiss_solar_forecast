@@ -323,12 +323,32 @@ class Series:
         hours = [h for h in self.hours if dt_util.as_local(h.start).date() == day]
         return max(hours, key=lambda h: h.power_kw) if hours else None
 
+    def best_window(self, day: date, length: int) -> tuple[datetime, float] | None:
+        """The `length` hours in a row of a local day with the most forecast
+        energy: their start and their Wh. The earliest such run wins a tie;
+        none on a day without yield or with fewer hours than that."""
+        hours = sorted((h for h in self.hours if dt_util.as_local(h.start).date() == day), key=lambda h: h.start)
+        best: tuple[datetime, float] | None = None
+        for first in range(len(hours) - length + 1):
+            run = hours[first : first + length]
+            if run[-1].start - run[0].start != timedelta(hours=length - 1):
+                continue  # a gap in the series
+            energy = sum(h.energy_wh for h in run)
+            if energy > 0 and (best is None or energy > best[1]):
+                best = (run[0].start, energy)
+        return best
+
     def daily_kwh(self) -> dict[str, float]:
         out: dict[str, float] = {}
         for h in self.hours:
             day = dt_util.as_local(h.start).date().isoformat()
             out[day] = out.get(day, 0.0) + self.measured.get(h.start, h.energy_wh)
         return {day: round(wh / 1000.0, 2) for day, wh in out.items()}
+
+
+def _failed(key: str, message: str, **placeholders: str) -> UpdateFailed:
+    """A failed refresh: the plain message for the log and the repair notice, the key for the translated one."""
+    return UpdateFailed(message, translation_domain=DOMAIN, translation_key=key, translation_placeholders=placeholders)
 
 
 @dataclass
@@ -956,12 +976,12 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             if self._usable(snap, now):
                 _LOGGER.debug("Run check failed, keeping run %s: %s", snap.run, err)
                 return snap
-            raise UpdateFailed(str(err)) from err
+            raise _failed("forecast_unreachable", str(err), error=str(err)) from err
         self._account(snap, probe.requests, 0)
         if run is None:
             if self._usable(snap, now):
                 return snap
-            raise UpdateFailed("MeteoSwiss has published no local forecast run for the last hours")
+            raise _failed("no_forecast_run", "MeteoSwiss has published no local forecast run for the last hours")
         if run == snap.run and snap.plant.hours:
             return snap
         params = tuple(p for p in HOURLY_PARAMS if not self._kept_serves(p, run))
@@ -973,13 +993,13 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
                     self._warned_run = run
                     _LOGGER.warning("Forecast run %s not read, keeping the previous one: %s", run, err)
                 return snap
-            raise UpdateFailed(str(err)) from err
+            raise _failed("forecast_unreachable", str(err), error=str(err)) from err
         except OgdError as err:
-            raise UpdateFailed(str(err)) from err
+            raise _failed("forecast_unreachable", str(err), error=str(err)) from err
         if PARAM_GLOBAL not in data.series:
             if self._usable(snap, now):
                 return snap
-            raise UpdateFailed(f"run {run:%Y-%m-%d %H:%M} has no global radiation for this point")
+            raise _failed("no_radiation_in_run", f"run {run:%Y-%m-%d %H:%M} has no global radiation for this point", run=f"{run:%Y-%m-%d %H:%M}")
         self._account(snap, data.stats.requests, data.stats.bytes)
         snap.last_requests, snap.last_bytes = data.stats.requests, data.stats.bytes
         series = dict(data.series)

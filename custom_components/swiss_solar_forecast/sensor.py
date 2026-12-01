@@ -42,6 +42,8 @@ _META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass | 
     "peak_power_today": (SensorDeviceClass.POWER, UnitOfPower.WATT, None, True, None),
     "peak_time_today": (SensorDeviceClass.TIMESTAMP, None, None, True, None),
     "peak_power_tomorrow": (SensorDeviceClass.POWER, UnitOfPower.WATT, None, False, None),
+    # the start of today's hours in a row with the most energy: when to run what can wait for the sun
+    "best_hours_today": (SensorDeviceClass.TIMESTAMP, None, None, True, None),
     # from the Sonnendach cadastre, only for planes chosen there
     "typical_day_energy": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
     "forecast_vs_typical": (None, "%", SensorStateClass.MEASUREMENT, True, None),
@@ -63,6 +65,8 @@ _ACCURACY_DAYS = {"accuracy_7_days": 7, "accuracy_30_days": 30}
 # per plane: the figures worth a sensor of their own (the rest is in the plant's attributes)
 _PLANE_KEYS = ("energy_today", "energy_tomorrow", "power_now", "peak_power_today", "typical_day_energy", "forecast_vs_typical")
 _PLANE_ENABLED = ("energy_today", "power_now")
+_BEST_HOURS = 3  # the length of the run the sensor "best hours today" stands for
+_BEST_LENGTHS = (1, 2, 3, 4, 5, 6)  # the lengths its attributes carry a start for
 _TICK = timedelta(minutes=5)  # the time-dependent values (now, remaining) move between runs
 
 
@@ -133,6 +137,9 @@ def _value(key: str, series: Series, typical_wh, day0, day1, day2, now: datetime
     if key == "peak_time_today":
         peak = series.peak(day0)
         return peak.start + timedelta(minutes=30) if peak and peak.power_kw > 0 else None
+    if key == "best_hours_today":
+        found = series.best_window(day0, _BEST_HOURS)
+        return found[0] if found else None
     if key == "typical_day_energy":
         return _kwh(typical_wh(day0))
     if key == "forecast_vs_typical":
@@ -253,6 +260,22 @@ class PlantSensor(_Base):
                 "station_correction": self.coordinator.correction is not None,
                 # whether a factor learned for a kind of sky is at work on the hours further ahead
                 "sky_correction": self.coordinator.sky is not None and self.coordinator.sky.in_force and self.coordinator.station_trust > 0,
+            }
+        if self._key == "best_hours_today":
+            day0, day1, _day2 = self._days()
+            found = snap.plant.best_window(day0, _BEST_HOURS)
+            total = snap.plant.day_energy_wh(day0)
+            tomorrow = snap.plant.best_window(day1, _BEST_HOURS)
+            starts = {length: snap.plant.best_window(day0, length) for length in _BEST_LENGTHS}
+            return {
+                "end": (found[0] + timedelta(hours=_BEST_HOURS)).isoformat() if found else None,
+                "energy": _kwh(found[1]) if found else None,
+                # what these hours hold of the whole day, in percent
+                "share_of_day": round(found[1] / total * 100) if found and total else None,
+                # the same for a run of another length: hours in a row -> their start
+                "start_by_hours": {str(length): window[0].isoformat() for length, window in starts.items() if window},
+                "tomorrow": tomorrow[0].isoformat() if tomorrow else None,
+                "energy_tomorrow": _kwh(tomorrow[1]) if tomorrow else None,
             }
         if self._key == "terrain_horizon":
             horizon = self.coordinator.horizon

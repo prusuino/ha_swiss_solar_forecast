@@ -6,7 +6,7 @@
 [![Validate](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/tests.yml)
 [![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fprusuino%2Fha_swiss_solar_forecast%2Fmain%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=41BDF5)](https://www.home-assistant.io/)
-[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Silver-c0c0c0.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
+[![Quality scale](https://img.shields.io/badge/Quality%20Scale-Gold-d4af37.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
 [![Downloads](https://img.shields.io/github/downloads/prusuino/ha_swiss_solar_forecast/total?label=Downloads&color=brightgreen)](https://github.com/prusuino/ha_swiss_solar_forecast/releases)
 <a href="https://www.buymeacoffee.com/prusuino"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="20"></a>
 
@@ -29,7 +29,7 @@ A Home Assistant custom integration that forecasts the output of your PV plant f
 - **Low stratus**: on the Plateau the grey lid of autumn and winter decides the day, and when it opens is the hardest thing a weather model has to tell. The integration recognises these hours from the cloud layers of the forecast — a closed low layer under an open sky — and shows how many of today's daylight hours lie under it and when it is expected to open. With a yield meter they are learned on their own, apart from the shadows of the sunny hours.
 - **Tells you how good it is**: with a meter, two sensors show the accuracy of the forecast over the last 7 and 30 days, measured against what your plant really produced.
 - **Energy dashboard**: the forecast appears as *solar production forecast* in the energy dashboard, like Solcast or Forecast.Solar — without an account or a daily request limit.
-- **Sensors that automations can use**: energy today, tomorrow, the day after and the rest of today; power now and next hour; today's peak and when it comes. Hourly values for nine days as attributes.
+- **Sensors that automations can use**: energy today, tomorrow, the day after and the rest of today; power now and next hour; today's peak and when it comes; the start of the day's best three hours for the dishwasher, the washing machine or the boiler. Hourly values for nine days as attributes.
 - **Several roofs, one plant**: all planes in one entry, with the plant's totals and a sensor per plane; the energy dashboard gets the sum.
 - **A yardstick**: with a cadastre roof, a sensor shows the long-term expectation of a day in this month and the forecast as a percentage of it — "today 60 % of a normal November day".
 - **Damping by hand**: without a meter, a damping factor per plane scales the result once you have compared a few weeks with your real yield.
@@ -57,6 +57,7 @@ One device per plant, with these sensors for the plant (the planes' sum):
 | `…_power_now`, `…_power_next_hour` | The forecast AC power of the current and the next hour, W. |
 | `…_peak_power_today`, `…_peak_time_today` | Today's highest hourly power and the middle of that hour. |
 | `…_peak_power_tomorrow` | Tomorrow's peak (disabled by default). |
+| `…_best_hours_today` | The start of today's three hours in a row with the most forecast energy — when to run what can wait for the sun (*unknown* on a day without yield). Attributes: the end of these hours, their energy in kWh and their share of the day in percent, the start for a run of one to six hours (`start_by_hours`), and the start and energy of tomorrow's three hours. |
 | `…_typical_day_energy`, `…_forecast_vs_typical` | Only with planes chosen from the cadastre: the long-term expectation of a day of this month (attributes: tomorrow, the whole month, the figure per plane) and today's forecast as a percentage of it. |
 | `…_snow_cover` | With the snow model switched on: the share of the modules under snow now, in percent (*unknown* while a run carries no precipitation forecast). Attributes: the cover per plane, the snow on the ground in millimetres of water, the hour from which the modules are expected to be free, and the energy the snow takes today. |
 | `…_low_stratus_today` | The number of today's daylight hours the forecast sees under low stratus (*unknown* while a run carries no cloud layers). Attributes: these hours (local time), when the stratus is expected to open (empty when there is none or it stays until dusk), today's hours of daylight and the number of such hours tomorrow. |
@@ -101,6 +102,7 @@ The sensors are plain numbers and timestamps, so the automation editor can use t
 
 - *Charge the car when more than 20 kWh are still to come today*: numeric state condition on `…_energy_remaining_today`.
 - *Start the heat pump an hour before today's peak*: time trigger with an offset on `…_peak_time_today`.
+- *Run the dishwasher in the best three hours*: time trigger on `…_best_hours_today`. For an appliance that runs two hours, the attribute `start_by_hours` holds the start of the best two: `{{ state_attr('sensor.swiss_solar_forecast_<id>_best_hours_today', 'start_by_hours')['2'] }}`.
 - *Warn the evening before a poor day*: numeric state trigger on `…_energy_tomorrow` below a threshold at 20:00.
 
 ## Installation
@@ -226,7 +228,7 @@ Without a yield meter: compare `…_energy_today` with the daily energy of your 
 
 ## Quality scale
 
-The integration declares **Silver** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Bronze: a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a connection check before an entry is created, no duplicate entries, runtime data on the config entry. Silver on top of it: the sensors turn unavailable when the forecast cannot be read and that is logged once, entries unload cleanly, every setup and Configure parameter is documented, parallel updates are declared, and the tests cover more than 95 % of the code (the test workflow fails below that). The tier is self-assessed, as it is for every custom integration; the per-rule status, including what is still open for Gold, is in `custom_components/swiss_solar_forecast/quality_scale.yaml`.
+The integration declares **Gold** on the [Home Assistant integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/). Bronze: a config flow with tests, unique ids for every entity, brand images, installation and removal instructions, a connection check before an entry is created, no duplicate entries, runtime data on the config entry. Silver on top of it: the sensors turn unavailable when the forecast cannot be read and that is logged once, entries unload cleanly, every setup and Configure parameter is documented, parallel updates are declared, and the tests cover more than 95 % of the code (the test workflow fails below that). Gold on top of that: a device per plant, a diagnostics download, a repair notice, a Reconfigure flow, entity names, icons and error messages from the translation files in German, English, French and Italian, rarely needed entities disabled by default, and documentation of the data updates, use cases, examples, known limitations and troubleshooting. Open for Platinum: strict typing. The tier is self-assessed, as it is for every custom integration; the per-rule status is in `custom_components/swiss_solar_forecast/quality_scale.yaml`.
 
 ## Notes
 

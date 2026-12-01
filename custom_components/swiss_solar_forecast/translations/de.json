@@ -175,6 +175,9 @@
       "peak_power_tomorrow": {
         "name": "Spitzenleistung morgen"
       },
+      "best_hours_today": {
+        "name": "Beginn der besten 3 Stunden heute"
+      },
       "typical_day_energy": {
         "name": "Normaler Tag (Kataster)"
       },
@@ -235,6 +238,20 @@
     "forecast_unreachable": {
       "title": "Swiss Solar Forecast: Prognose nicht lesbar",
       "description": "Die Open Data von MeteoSchweiz konnten mehrmals in Folge nicht gelesen werden ({error}). Internetverbindung prüfen; ist sie in Ordnung, ist der MeteoSchweiz-Dienst gestört oder hat sich geändert. Die Sensoren bleiben bis dahin nicht verfügbar und erholen sich von selbst; dieser Hinweis verschwindet mit der nächsten erfolgreichen Aktualisierung."
+    }
+  },
+  "exceptions": {
+    "forecast_unreachable": {
+      "message": "Die offenen Daten von MeteoSchweiz konnten nicht gelesen werden: {error}"
+    },
+    "no_forecast_run": {
+      "message": "MeteoSchweiz hat für die letzten Stunden keinen Lauf der Lokalprognose veröffentlicht."
+    },
+    "no_radiation_in_run": {
+      "message": "Der Prognoselauf von {run} enthält für diesen Punkt keine Globalstrahlung."
+    },
+    "point_list_unreadable": {
+      "message": "Die Liste der Prognosepunkte konnte nicht gelesen werden: {error}"
     }
   }
 }
