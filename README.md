@@ -1,7 +1,7 @@
 # Swiss Solar Forecast for Home Assistant
 
 [![marketplace_badge](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/prusuino/ha_swiss_solar_forecast)](https://github.com/prusuino/ha_swiss_solar_forecast/releases)
 [![Validate](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_solar_forecast/actions/workflows/tests.yml)
@@ -124,7 +124,7 @@ The sensors are plain numbers and timestamps, so the automation editor can use t
 
 **Settings → Devices & services → Add integration → Swiss Solar Forecast.**
 
-1. **Place.** A name for the plant, then your Home Assistant location pre-filled on the map: move the marker onto your roof, or type a street address (every address of Switzerland is known; a building without a street address is found by the marker). If the plant has an energy sensor — the total or daily counter of the inverter — name it here as the **yield meter**: the forecast then learns from the plant itself (see [Self-calibration](#self-calibration)). The meter has to count exactly the modules of this entry. It can be named, changed or removed later as well.
+1. **Place.** A name for the plant, then your Home Assistant location pre-filled on the map: move the marker onto your roof, or type a street address (every address of Switzerland is known; a building without a street address is found by the marker). If the plant has an energy sensor — the total or daily counter of the inverter — name it here as the **yield meter**: the forecast then learns from the plant itself (see [Self-calibration](https://github.com/prusuino/ha_swiss_solar_forecast#self-calibration)). The meter has to count exactly the modules of this entry. It can be named, changed or removed later as well.
 2. **Roof planes.** The planes of that building from the Sonnendach cadastre, largest first, with orientation, tilt, area, suitability class (1 low … 5 top) and the long-term yield. Tick every plane that carries modules. The last entry, *Add a new plane by hand*, is for a plane the cadastre does not know (a garage on another building, a wrong outline, a ground-mounted plant): you then enter orientation and tilt yourself. Tick it together with the others if you need both; further planes by hand are added later with Reconfigure, one at a time.
 3. **Figures, plane by plane.** For each ticked plane a form with a name, orientation and tilt from the cadastre (correct them if you know better), the installed peak power in kWp (the form tells how much the cadastre's area would hold), the system losses (14 % is a usual figure for wiring, inverter, soiling and mismatch), the inverter's AC limit (0 for none) and the damping factor (1 to start with). The MeteoSwiss forecast point nearest to the place is chosen automatically.
 
@@ -148,7 +148,7 @@ Name the yield meter at the setup, or open the ⚙️ of the entry, **Configure 
 - At every full hour the integration reads the meter and compares its increase with what the model had forecast for that hour (before any calibration).
 - It keeps, per part of the sky — the sun's direction in steps of 15° and its height in steps of 10° — a running sum of counted and forecast energy in which older days fade (a memory of about two weeks), and from it a factor for that part of the sky. Every coming hour is multiplied with the factor of where the sun will stand in it and clipped at the inverter limit again. A tree shades the roof when the sun is behind it, whatever the clock says: what was learned keeps fitting as the days grow shorter or longer.
 - A factor needs evidence: after one day it has hardly moved, after two to three weeks of productive days a part of the sky is trusted fully. Parts without evidence use the factor of the plant as a whole. The factors stay between 0.1 and 1.5.
-- Hours the forecast sees under [low stratus](#low-stratus) are learned apart: one factor for all of them, wherever the sun stands behind the lid. They leave the factors of the sky alone — a week of fog does not pass for a shadow in the south-east — and the coming hours under low stratus are multiplied with their own factor. It follows the factor of the plant as a whole until it has evidence of its own, is trusted fully after about forty such hours and remembers about seventy of them, some ten grey days.
+- Hours the forecast sees under [low stratus](https://github.com/prusuino/ha_swiss_solar_forecast#low-stratus) are learned apart: one factor for all of them, wherever the sun stands behind the lid. They leave the factors of the sky alone — a week of fog does not pass for a shadow in the south-east — and the coming hours under low stratus are multiplied with their own factor. It follows the factor of the plant as a whole until it has evidence of its own, is trusted fully after about forty such hours and remembers about seventy of them, some ten grey days.
 - Hours with next to no forecast (night, deep overcast), hours with snow on the modules, hours in which the meter did not move or jumped, and gaps in the readings teach nothing.
 
 The sensor `…_calibration_factor` shows the factor over all hours and, as attributes, the factor of each of today's hours, the factor per part of the sky, the factor of the hours under low stratus, the number of hours learned and the energy of today as the model alone would have it. What was learned is kept across restarts. It starts anew when you pick another meter or change the figures of a plane or the inverter limit, and it is deleted when you remove the meter from the options.
@@ -197,7 +197,7 @@ The sensor `…_low_stratus_today` shows how many of today's daylight hours lie 
 
 Good to know:
 
-- The hours are **shown, not corrected**: the radiation of the forecast already has the stratus in it, and the integration does not second-guess it. What changes is the [self-calibration](#self-calibration): with a yield meter these hours are learned on their own, so the next grey day is scaled with what the plant really made under the lid, and the factors of the sunny hours stay what they are.
+- The hours are **shown, not corrected**: the radiation of the forecast already has the stratus in it, and the integration does not second-guess it. What changes is the [self-calibration](https://github.com/prusuino/ha_swiss_solar_forecast#self-calibration): with a yield meter these hours are learned on their own, so the next grey day is scaled with what the plant really made under the lid, and the factors of the sunny hours stay what they are.
 - It follows the forecast: stratus the model does not see is not seen here either, and the hour it opens is the model's guess. Expect larger errors on such days than on any other.
 - The thresholds are plain meteorological sense, not fitted to a plant or a region.
 - The two cloud-layer files are read with every third model run, about 0.6 MB a day.
@@ -282,4 +282,4 @@ Issues and ideas: [GitHub issues](https://github.com/prusuino/ha_swiss_solar_for
 
 Copyright (C) 2026 prusuino
 
-Source code: GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](LICENSE). You may use, change and share it; if you pass it on, changed or built into something else, that has to be under the same licence and with its source code. It comes without any warranty. Data sources and their attribution are listed in [NOTICE.md](NOTICE.md).
+Source code: GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/LICENSE). You may use, change and share it; if you pass it on, changed or built into something else, that has to be under the same licence and with its source code. It comes without any warranty. Data sources and their attribution are listed in [NOTICE.md](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/NOTICE.md).
