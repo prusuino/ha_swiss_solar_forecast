@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-12-15
+
+- **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
+- Nothing changes in how the integration works.
+
 ## 1.0.0 — 2026-12-01
 
 The first stable version: the forecast has run against a real plant for three weeks, and the integration reaches Gold on the quality scale.
