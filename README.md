@@ -18,24 +18,20 @@ A Home Assistant custom integration that forecasts the output of your PV plant f
 
 ## Highlights
 
-- **Your roof from the solar cadastre**: type your address or drop the marker on the roof, and the planes of that building appear from *Sonnendach*, the Swiss solar cadastre of the Federal Office of Energy — orientation, tilt, area, suitability class and long-term yield. Tick every plane that carries modules, correct what you know better, done. No guessing of azimuths; a plane the cadastre does not know is entered by hand.
-- **The MeteoSwiss forecast, on your roof**: global *and* diffuse radiation from the official model, projected on your module plane (azimuth, tilt), with the cell temperature from the forecast air temperature and wind, your system losses and the inverter limit. No guessed cloud factors.
-- **Mountains and valley sides count**: the horizon of your place is read once from the swisstopo elevation model. While the sun stands behind a ridge, the direct beam is left out and only the diffuse light counts — the late sunrise and the early sunset of a valley are in the forecast.
-- **Follows the sky of the last hour**: the nearest MeteoSwiss measurement station tells every ten minutes how much light really arrives. When that is less — or more — than the model expected, the hours just ahead are corrected, fading out over three hours. No meter and no setting needed.
-- **Knows where the station stands in the shade**: a station's sensor has a tree or a ridge beside it too, and while the sun is behind it the station reports a dark sky under a cloudless one. The station's own record of the year shows in which part of the sky that happens; what it measures there is left out. No setting needed.
-- **A day that adds up**: an hour that is over keeps the value it ended with. A later model run no longer rewrites the morning, so the day's total in the evening is what was forecast for it — and with a yield meter, the finished hours count with what the plant really produced.
-- **Learns from your own meter**: name the energy sensor of your plant — right at the setup or later — and the integration compares every hour what was forecast with what was counted. It learns one factor per part of the sky the sun stands in: the tree that shades the roof while the sun is low in the south-east, the building next door in the evening, soiling, a plant that simply does better than the textbook. Because it goes by the sun's position and not by the clock, what was learned in October still fits in February.
-- **Snow on the modules**: after a snowfall a radiation forecast alone is far too high. The integration follows the snow from the forecast — what falls in the cold covers the modules, steep modules clear sooner than flat ones — and takes the covered share out of the forecast until it has slid off or melted. A sensor shows the cover and when the modules are expected to be free.
-- **Low stratus**: on the Plateau the grey lid of autumn and winter decides the day, and when it opens is the hardest thing a weather model has to tell. The integration recognises these hours from the cloud layers of the forecast — a closed low layer under an open sky — and shows how many of today's daylight hours lie under it and when it is expected to open. With a yield meter they are learned on their own, apart from the shadows of the sunny hours.
-- **Tells you how good it is**: with a meter, two sensors show the accuracy of the forecast over the last 7 and 30 days, measured against what your plant really produced.
-- **Energy dashboard**: the forecast appears as *solar production forecast* in the energy dashboard, like Solcast or Forecast.Solar — without an account or a daily request limit.
-- **Sensors that automations can use**: energy today, tomorrow, the day after and the rest of today; power now and next hour; today's peak and when it comes; the start of the day's best three hours for the dishwasher, the washing machine or the boiler. Hourly values for nine days as attributes.
-- **Several roofs, one plant**: all planes in one entry, with the plant's totals and a sensor per plane; the energy dashboard gets the sum.
-- **A yardstick**: with a cadastre roof, a sensor shows the long-term expectation of a day in this month and the forecast as a percentage of it — "today 60 % of a normal November day".
-- **Damping by hand**: without a meter, a damping factor per plane scales the result once you have compared a few weeks with your real yield.
-- **Learns what the weather model gets wrong**: day after day the same station shows whether the model lets too much or too little light through a clear, a broken and a grey sky. After a few hours of a kind, the coming hours with that sky are corrected: the rest of today, tomorrow and the days after. No meter, no setting and no extra traffic.
-- **Reads sparingly**: one HEAD request every 15 minutes tells whether a new model run exists (two in the few minutes after the full hour, while the run of that hour is not out yet); only then are the parameter files read. Four of them cost about 160 KB together with every hourly run; the two cloud layers (about 40 KB each) are read with every third run; the temperature file is laid out differently and costs 2.3 MB, so it is read every six hours only. The series of a file that is not read are kept in between. That makes about 14 MB a day. While the sun is up, the nearest measurement station's file of the day (about 20 KB) is read once in 15 minutes: up to 1 MB a day in summer, a third of that in winter. Once per station its record of the year is read to learn where its sensor stands in the shade (up to 6 MB), and from then on once a day the rows added since (about 65 KB). Diagnostics sensors show the traffic.
-- **Set up in a minute**: from your Home Assistant location or by typing a place or postal code; German, English, French and Italian; repairs notice when the data cannot be read; diagnostics download with your location redacted.
+- **Your roof from the solar cadastre**: type your address and tick the planes that carry modules; orientation and tilt are filled in
+- **The MeteoSwiss forecast, on your roof**: global and diffuse radiation projected on every module plane, hour by hour for nine days
+- **Mountains and valley sides count**: while the sun stands behind a ridge, only the diffuse light is counted
+- **Follows the sky of the last hour**: the nearest measurement station corrects the hours ahead, without a meter and without a setting
+- **Learns from your own meter**: one factor per part of the sky, so trees, neighbouring buildings and soiling end up in the forecast
+- **Snow and low stratus**: snow on the modules is taken out of the forecast; hours under low stratus are shown and learned on their own
+- **Sensors that automations can use**: energy today and tomorrow, power now, today's peak and the start of the best three hours
+- **Energy dashboard**: the forecast appears as *solar production forecast*, for one roof or several
+
+![Example dashboard of a demo plant with the energy and power sensors, the two roof planes, the hourly forecast of today and the daily forecast of the next days](docs/dashboard.png)
+
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_solar_forecast&category=integration)
+
+Everything comes from official open data, without an account or an API key, and the corrections work without a setting; with a yield meter, two sensors also show how accurate the forecast was over the last 7 and 30 days. Setup is guided, and names are in German, English, French and Italian.
 
 ## Background
 
@@ -44,8 +40,6 @@ Since 2025 MeteoSwiss publishes its local forecast as open data: for every posta
 The forecast files are large (one file per parameter and run, all 5800 points of Switzerland). The integration reads only the rows of your point, with HTTP range requests, the way the [Swiss Meteo](https://github.com/prusuino/ha_swiss_meteo) integration does. The two integrations are independent: install either or both.
 
 ## What it provides
-
-![Example dashboard of a demo plant with the energy and power sensors, the two roof planes, the hourly forecast of today and the daily forecast of the next days](docs/dashboard.png)
 
 One device per plant, with these sensors for the plant (the planes' sum):
 
@@ -71,7 +65,7 @@ A plant with several planes also gets, per plane, `…_plane<n>_energy_today`, `
 
 The energy values refresh with every model run (hourly) and the time-dependent ones every five minutes.
 
-### The model
+## The model
 
 For every forecast hour the integration takes the global radiation on the horizontal, the diffuse radiation, the air temperature, the wind and the precipitation from the MeteoSwiss local forecast and computes:
 
@@ -92,9 +86,95 @@ Two things happen around this chain:
 
 Should a run come without diffuse radiation, the diffuse share is estimated from the clearness index (Erbs). The attribute `diffuse_from_forecast` tells which case applies. Without a wind forecast a light breeze is assumed. The model knows the terrain and follows the snow, but it knows no trees, chimneys or neighbouring roofs: that is what the self-calibration learns from your meter. Without a meter, use the damping factor, or set up one entry per differently shaded part.
 
-## Energy dashboard
+## Terrain horizon
 
-Open **Settings → Dashboards → Energy**, in the *Solar panels* section edit your production entity and pick **Swiss Solar Forecast** under *Solar production forecast*. The dashboard then draws the forecast next to the measured production. Several entries (roofs) can be ticked at once; the dashboard adds them up.
+Switched on by default. After the setup the integration reads the terrain around the place once from the swisstopo elevation model through the federal geo API: 37 lines from north-east over south to north-west, 25 km long, a height every 50 m — five requests, about 2 MB, and never again unless the plant moves. From them it keeps the angle under which the terrain is seen in every direction.
+
+For every forecast hour the sun is looked at every ten minutes. While it stands below the terrain in its direction, the direct beam of that part of the hour is left out; the diffuse light of the sky and the ground reflection stay. In the Mittelland this changes little (the horizon is a few degrees high, and a sun that low carries little energy); in an Alpine valley it moves the start and the end of the day by hours.
+
+- The elevation model is the **bare terrain**: mountains, hills, valley sides. Trees and buildings are not in it — that is the job of the self-calibration.
+- The MeteoSwiss radiation already contains the weather, but not the shadow of the ridge behind your house: the weather model sees the terrain in cells of a kilometre.
+- The sensor `…_terrain_horizon` shows the highest angle and, as an attribute, the whole profile. Until the terrain is read (or while the geo API cannot be reached) the forecast simply runs without it; the next try follows by itself.
+- To switch it off: the ⚙️ of the entry, **Configure → Whole plant**.
+
+## Self-calibration
+
+Name the yield meter at the setup, or open the ⚙️ of the entry, **Configure → Whole plant**, and choose under *Yield meter* the energy sensor that counts what the **modules of this entry** produce, all of them and no others: the total or daily counter of the inverter or of a meter, in Wh, kWh or MWh. If one meter counts two plants, put all the modules it counts into one entry; the same meter cannot be named in two entries, since each would learn from the yield of both. From then on:
+
+- At every full hour the integration reads the meter and compares its increase with what the model had forecast for that hour (before any calibration).
+- It keeps, per part of the sky — the sun's direction in steps of 15° and its height in steps of 10° — a running sum of counted and forecast energy in which older days fade (a memory of about two weeks), and from it a factor for that part of the sky. Every coming hour is multiplied with the factor of where the sun will stand in it and clipped at the inverter limit again. A tree shades the roof when the sun is behind it, whatever the clock says: what was learned keeps fitting as the days grow shorter or longer.
+- A factor needs evidence: after one day it has hardly moved, after two to three weeks of productive days a part of the sky is trusted fully. Parts without evidence use the factor of the plant as a whole. The factors stay between 0.1 and 1.5.
+- Hours the forecast sees under [low stratus](https://github.com/prusuino/ha_swiss_solar_forecast#low-stratus) are learned apart: one factor for all of them, wherever the sun stands behind the lid. They leave the factors of the sky alone — a week of fog does not pass for a shadow in the south-east — and the coming hours under low stratus are multiplied with their own factor. It follows the factor of the plant as a whole until it has evidence of its own, is trusted fully after about forty such hours and remembers about seventy of them, some ten grey days.
+- Hours with next to no forecast (night, deep overcast), hours with snow on the modules, hours in which the meter did not move or jumped, and gaps in the readings teach nothing.
+
+The sensor `…_calibration_factor` shows the factor over all hours and, as attributes, the factor of each of today's hours, the factor per part of the sky, the factor of the hours under low stratus, the number of hours learned and the energy of today as the model alone would have it. What was learned is kept across restarts. It starts anew when you pick another meter or change the figures of a plane or the inverter limit, and it is deleted when you remove the meter from the options.
+
+Good to know:
+
+- The meter must count the plant of this entry and nothing else, with a resolution of 0.01 kWh or better. A counter that only moves in steps of 1 kWh teaches nothing useful.
+- The calibration learns *everything* that keeps the yield away from the model: shading, soiling — and also a plant that is throttled (battery full, export limit). If your plant is regularly curtailed, the factors learn the curtailment.
+- Seasons shift the shadows. The fading memory follows them with a delay of a week or two.
+- With the calibration on, leave the damping factors of the planes alone: a change starts the learning anew.
+
+## Snow on the modules
+
+Switched on by default. A module under snow produces nothing, and the radiation forecast knows nothing of it: the day after a snowfall is often the clearest of the week. The integration therefore follows the snow hour by hour from the forecast itself:
+
+- **What falls.** Precipitation at 0.5 °C and colder counts as snow, at 2 °C and warmer as rain, in between as a mix. One millimetre of water — about a centimetre of fresh snow — covers a module completely.
+- **Sliding.** The snow starts to slide when the modules warm up: with the air temperature and the irradiance on the plane (at −3 °C it takes about 240 W/m²). It then moves down by a share of the module length every hour that grows with the tilt: about 10 % at 30°, 17 % at 60°, nothing on a flat roof.
+- **Melting.** Warm air melts 0.125 mm of water per hour and degree above freezing, the sun adds to it. This is what clears a flat roof.
+- **The ground.** The same is followed for the ground, without the sliding. While snow lies there, more light is reflected onto steep planes.
+- **The forecast.** The power of every plane is reduced by the share of its modules that is covered; the planes of a plant clear at different times.
+
+What was worked out for the hours that are over is kept, across model runs and restarts, so a new run continues where the last one stood. After more than a day without data the snow starts at none.
+
+With a **yield meter** the one error that matters most corrects itself: when the plant delivers most of what free modules would deliver in an hour the forecast shows them at least half covered, the modules are set free at once (somebody swept them, or the snow went earlier than expected). The opposite error — snow the forecast did not see — is not corrected.
+
+The sensor `…_snow_cover` shows the covered share now and, as attributes, the cover per plane, the snow on the ground, the hour from which the modules are expected to be free and the energy the snow takes today.
+
+Good to know:
+
+- All of this is an **estimate**. The thresholds come from the literature (the sliding after Marion et al., the model NREL's SAM uses) and are not fitted to your roof: frameless modules, a snow guard at the eaves or a roof the wind sweeps behave differently. Expect the forecast to be right about *whether* snow lies on the modules more often than about the hour it goes.
+- It follows the forecast, not a measurement: snowfall the forecast missed is missed here too, and so is snow that fell before the integration was set up.
+- To switch it off: the ⚙️ of the entry, **Configure → Whole plant**.
+
+## Low stratus
+
+In autumn and winter cold air lies over the Plateau and in the valleys, and a layer of low stratus or fog closes it for hours or days while the sky above is clear. For a PV plant these are hours of their own kind: all the light is diffuse, and whether the lid opens at eleven, at two or not at all is the hardest thing a weather model has to tell on such a day.
+
+The MeteoSwiss local forecast gives the cloud cover in layers. An hour counts as low stratus when
+
+- the low clouds cover at least three quarters of the sky,
+- the medium-high clouds cover no more than 30 % of it (a front has clouds at every height),
+- no more than 0.1 mm of precipitation falls, and
+- at least three quarters of the hour's light are diffuse.
+
+The sensor `…_low_stratus_today` shows how many of today's daylight hours lie under it and, as attributes, which hours these are, when the stratus is expected to open and how many such hours tomorrow has.
+
+Good to know:
+
+- The hours are **shown, not corrected**: the radiation of the forecast already has the stratus in it, and the integration does not second-guess it. What changes is the [self-calibration](https://github.com/prusuino/ha_swiss_solar_forecast#self-calibration): with a yield meter these hours are learned on their own, so the next grey day is scaled with what the plant really made under the lid, and the factors of the sunny hours stay what they are.
+- It follows the forecast: stratus the model does not see is not seen here either, and the hour it opens is the model's guess. Expect larger errors on such days than on any other.
+- The thresholds are plain meteorological sense, not fitted to a plant or a region.
+- The two cloud-layer files are read with every third model run, about 0.6 MB a day.
+
+## Forecast accuracy
+
+With a yield meter two diagnostics sensors tell how well the forecast did, `…_accuracy_7_days` and `…_accuracy_30_days`. Every full hour the meter's increase is set against two forecasts of that hour: the one that stood when the local day began — the one you plan the day with — and the last one made before the hour was over.
+
+- **State: the day-ahead accuracy.** 100 % minus the days' errors (forecast at the start of the day against measured, each day's error counted as a positive number) as a share of the measured energy. A week of days that were each 10 % off gives 90 %; a day that was too high does not cancel one that was too low.
+- `same_day_accuracy`: the same with the last forecast of every hour.
+- `hourly_accuracy`: the same hour by hour, which is stricter — a cloud that came an hour early counts twice here and not at all in the day's sum.
+- `bias`: whether the forecast was too high (+) or too low (−) on the whole, in percent of the measured energy.
+- `days`, `days_day_ahead`, `forecast_kwh`, `measured_kwh`: what the figures stand on.
+
+Only days of which at least 20 hours were counted enter the figures, and the running day never does, so the first value appears after the first full day. The figures compare the forecast as the sensors showed it, calibration and snow included. They are kept across restarts (the last 40 days) and start anew when you pick another meter or change the planes.
+
+**Your figures make the forecast better for everyone.** Nothing is sent anywhere by itself. If you want to help, download the diagnostics of the entry (⋮ menu → *Download diagnostics*) and attach them to a [forecast accuracy report](https://github.com/prusuino/ha_swiss_solar_forecast/issues/new?template=forecast_accuracy.yml). The file carries, day by day for the last 30 days, the measured energy, the forecast and the day-ahead forecast, with what the calibration learned, what the station correction did and what it learned by the kind of sky — and neither your location nor the name of your meter or of the station.
+
+## Damping by hand
+
+Without a yield meter: compare `…_energy_today` with the daily energy of your inverter over a couple of weeks with mixed weather. If the forecast runs 10 % high, set the damping factor to 0.9; if one plane is partly shaded in the morning, a lower factor on that plane is the remedy.
 
 ## Automations
 
@@ -104,6 +184,31 @@ The sensors are plain numbers and timestamps, so the automation editor can use t
 - *Start the heat pump an hour before today's peak*: time trigger with an offset on `…_peak_time_today`.
 - *Run the dishwasher in the best three hours*: time trigger on `…_best_hours_today`. For an appliance that runs two hours, the attribute `start_by_hours` holds the start of the best two: `{{ state_attr('sensor.swiss_solar_forecast_<id>_best_hours_today', 'start_by_hours')['2'] }}`.
 - *Warn the evening before a poor day*: numeric state trigger on `…_energy_tomorrow` below a threshold at 20:00.
+
+Two of them as YAML; replace `<id>` with the one in your entity ids.
+
+**Start an appliance with the best three hours of the day** (time trigger):
+
+```yaml
+trigger:
+  - trigger: time
+    at: sensor.swiss_solar_forecast_<id>_best_hours_today
+```
+
+On a day without yield the sensor is *unknown*, so the trigger does not fire.
+
+**Only when enough is still to come today** (numeric state condition):
+
+```yaml
+condition:
+  - condition: numeric_state
+    entity_id: sensor.swiss_solar_forecast_<id>_energy_remaining_today
+    above: 20
+```
+
+## Energy dashboard
+
+Open **Settings → Dashboards → Energy**, in the *Solar panels* section edit your production entity and pick **Swiss Solar Forecast** under *Solar production forecast*. The dashboard then draws the forecast next to the measured production. Several entries (roofs) can be ticked at once; the dashboard adds them up.
 
 ## Installation
 
@@ -130,101 +235,24 @@ The sensors are plain numbers and timestamps, so the automation editor can use t
 
 **Configure** (the entry's ⚙️) changes one plane's figures or, with *Whole plant*, the inverter limit, the yield meter and the corrections. **Reconfigure** (the entry's ⋮ menu) moves the plant or adds and removes planes: its list holds every plane the plant has, the ones entered by hand with their name, all of them ticked — leave a tick to keep the plane, remove it to remove the plane — and each plane's form comes with its current figures. Both keep the entities, their ids and history. A second plant at another place is a second entry.
 
-### Terrain horizon
-
-Switched on by default. After the setup the integration reads the terrain around the place once from the swisstopo elevation model through the federal geo API: 37 lines from north-east over south to north-west, 25 km long, a height every 50 m — five requests, about 2 MB, and never again unless the plant moves. From them it keeps the angle under which the terrain is seen in every direction.
-
-For every forecast hour the sun is looked at every ten minutes. While it stands below the terrain in its direction, the direct beam of that part of the hour is left out; the diffuse light of the sky and the ground reflection stay. In the Mittelland this changes little (the horizon is a few degrees high, and a sun that low carries little energy); in an Alpine valley it moves the start and the end of the day by hours.
-
-- The elevation model is the **bare terrain**: mountains, hills, valley sides. Trees and buildings are not in it — that is the job of the self-calibration.
-- The MeteoSwiss radiation already contains the weather, but not the shadow of the ridge behind your house: the weather model sees the terrain in cells of a kilometre.
-- The sensor `…_terrain_horizon` shows the highest angle and, as an attribute, the whole profile. Until the terrain is read (or while the geo API cannot be reached) the forecast simply runs without it; the next try follows by itself.
-- To switch it off: the ⚙️ of the entry, **Configure → Whole plant**.
-
-### Self-calibration
-
-Name the yield meter at the setup, or open the ⚙️ of the entry, **Configure → Whole plant**, and choose under *Yield meter* the energy sensor that counts what the **modules of this entry** produce, all of them and no others: the total or daily counter of the inverter or of a meter, in Wh, kWh or MWh. If one meter counts two plants, put all the modules it counts into one entry; the same meter cannot be named in two entries, since each would learn from the yield of both. From then on:
-
-- At every full hour the integration reads the meter and compares its increase with what the model had forecast for that hour (before any calibration).
-- It keeps, per part of the sky — the sun's direction in steps of 15° and its height in steps of 10° — a running sum of counted and forecast energy in which older days fade (a memory of about two weeks), and from it a factor for that part of the sky. Every coming hour is multiplied with the factor of where the sun will stand in it and clipped at the inverter limit again. A tree shades the roof when the sun is behind it, whatever the clock says: what was learned keeps fitting as the days grow shorter or longer.
-- A factor needs evidence: after one day it has hardly moved, after two to three weeks of productive days a part of the sky is trusted fully. Parts without evidence use the factor of the plant as a whole. The factors stay between 0.1 and 1.5.
-- Hours the forecast sees under [low stratus](https://github.com/prusuino/ha_swiss_solar_forecast#low-stratus) are learned apart: one factor for all of them, wherever the sun stands behind the lid. They leave the factors of the sky alone — a week of fog does not pass for a shadow in the south-east — and the coming hours under low stratus are multiplied with their own factor. It follows the factor of the plant as a whole until it has evidence of its own, is trusted fully after about forty such hours and remembers about seventy of them, some ten grey days.
-- Hours with next to no forecast (night, deep overcast), hours with snow on the modules, hours in which the meter did not move or jumped, and gaps in the readings teach nothing.
-
-The sensor `…_calibration_factor` shows the factor over all hours and, as attributes, the factor of each of today's hours, the factor per part of the sky, the factor of the hours under low stratus, the number of hours learned and the energy of today as the model alone would have it. What was learned is kept across restarts. It starts anew when you pick another meter or change the figures of a plane or the inverter limit, and it is deleted when you remove the meter from the options.
-
-Good to know:
-
-- The meter must count the plant of this entry and nothing else, with a resolution of 0.01 kWh or better. A counter that only moves in steps of 1 kWh teaches nothing useful.
-- The calibration learns *everything* that keeps the yield away from the model: shading, soiling — and also a plant that is throttled (battery full, export limit). If your plant is regularly curtailed, the factors learn the curtailment.
-- Seasons shift the shadows. The fading memory follows them with a delay of a week or two.
-- With the calibration on, leave the damping factors of the planes alone: a change starts the learning anew.
-
-### Snow on the modules
-
-Switched on by default. A module under snow produces nothing, and the radiation forecast knows nothing of it: the day after a snowfall is often the clearest of the week. The integration therefore follows the snow hour by hour from the forecast itself:
-
-- **What falls.** Precipitation at 0.5 °C and colder counts as snow, at 2 °C and warmer as rain, in between as a mix. One millimetre of water — about a centimetre of fresh snow — covers a module completely.
-- **Sliding.** The snow starts to slide when the modules warm up: with the air temperature and the irradiance on the plane (at −3 °C it takes about 240 W/m²). It then moves down by a share of the module length every hour that grows with the tilt: about 10 % at 30°, 17 % at 60°, nothing on a flat roof.
-- **Melting.** Warm air melts 0.125 mm of water per hour and degree above freezing, the sun adds to it. This is what clears a flat roof.
-- **The ground.** The same is followed for the ground, without the sliding. While snow lies there, more light is reflected onto steep planes.
-- **The forecast.** The power of every plane is reduced by the share of its modules that is covered; the planes of a plant clear at different times.
-
-What was worked out for the hours that are over is kept, across model runs and restarts, so a new run continues where the last one stood. After more than a day without data the snow starts at none.
-
-With a **yield meter** the one error that matters most corrects itself: when the plant delivers most of what free modules would deliver in an hour the forecast shows them at least half covered, the modules are set free at once (somebody swept them, or the snow went earlier than expected). The opposite error — snow the forecast did not see — is not corrected.
-
-The sensor `…_snow_cover` shows the covered share now and, as attributes, the cover per plane, the snow on the ground, the hour from which the modules are expected to be free and the energy the snow takes today.
-
-Good to know:
-
-- All of this is an **estimate**. The thresholds come from the literature (the sliding after Marion et al., the model NREL's SAM uses) and are not fitted to your roof: frameless modules, a snow guard at the eaves or a roof the wind sweeps behave differently. Expect the forecast to be right about *whether* snow lies on the modules more often than about the hour it goes.
-- It follows the forecast, not a measurement: snowfall the forecast missed is missed here too, and so is snow that fell before the integration was set up.
-- To switch it off: the ⚙️ of the entry, **Configure → Whole plant**.
-
-### Low stratus
-
-In autumn and winter cold air lies over the Plateau and in the valleys, and a layer of low stratus or fog closes it for hours or days while the sky above is clear. For a PV plant these are hours of their own kind: all the light is diffuse, and whether the lid opens at eleven, at two or not at all is the hardest thing a weather model has to tell on such a day.
-
-The MeteoSwiss local forecast gives the cloud cover in layers. An hour counts as low stratus when
-
-- the low clouds cover at least three quarters of the sky,
-- the medium-high clouds cover no more than 30 % of it (a front has clouds at every height),
-- no more than 0.1 mm of precipitation falls, and
-- at least three quarters of the hour's light are diffuse.
-
-The sensor `…_low_stratus_today` shows how many of today's daylight hours lie under it and, as attributes, which hours these are, when the stratus is expected to open and how many such hours tomorrow has.
-
-Good to know:
-
-- The hours are **shown, not corrected**: the radiation of the forecast already has the stratus in it, and the integration does not second-guess it. What changes is the [self-calibration](https://github.com/prusuino/ha_swiss_solar_forecast#self-calibration): with a yield meter these hours are learned on their own, so the next grey day is scaled with what the plant really made under the lid, and the factors of the sunny hours stay what they are.
-- It follows the forecast: stratus the model does not see is not seen here either, and the hour it opens is the model's guess. Expect larger errors on such days than on any other.
-- The thresholds are plain meteorological sense, not fitted to a plant or a region.
-- The two cloud-layer files are read with every third model run, about 0.6 MB a day.
-
-### Forecast accuracy
-
-With a yield meter two diagnostics sensors tell how well the forecast did, `…_accuracy_7_days` and `…_accuracy_30_days`. Every full hour the meter's increase is set against two forecasts of that hour: the one that stood when the local day began — the one you plan the day with — and the last one made before the hour was over.
-
-- **State: the day-ahead accuracy.** 100 % minus the days' errors (forecast at the start of the day against measured, each day's error counted as a positive number) as a share of the measured energy. A week of days that were each 10 % off gives 90 %; a day that was too high does not cancel one that was too low.
-- `same_day_accuracy`: the same with the last forecast of every hour.
-- `hourly_accuracy`: the same hour by hour, which is stricter — a cloud that came an hour early counts twice here and not at all in the day's sum.
-- `bias`: whether the forecast was too high (+) or too low (−) on the whole, in percent of the measured energy.
-- `days`, `days_day_ahead`, `forecast_kwh`, `measured_kwh`: what the figures stand on.
-
-Only days of which at least 20 hours were counted enter the figures, and the running day never does, so the first value appears after the first full day. The figures compare the forecast as the sensors showed it, calibration and snow included. They are kept across restarts (the last 40 days) and start anew when you pick another meter or change the planes.
-
-**Your figures make the forecast better for everyone.** Nothing is sent anywhere by itself. If you want to help, download the diagnostics of the entry (⋮ menu → *Download diagnostics*) and attach them to a [forecast accuracy report](https://github.com/prusuino/ha_swiss_solar_forecast/issues/new?template=forecast_accuracy.yml). The file carries, day by day for the last 30 days, the measured energy, the forecast and the day-ahead forecast, with what the calibration learned, what the station correction did and what it learned by the kind of sky — and neither your location nor the name of your meter or of the station.
-
-### Damping by hand
-
-Without a yield meter: compare `…_energy_today` with the daily energy of your inverter over a couple of weeks with mixed weather. If the forecast runs 10 % high, set the damping factor to 0.9; if one plane is partly shaded in the morning, a lower factor on that plane is the remedy.
-
 ## Removal
 
 1. **Settings → Devices & services → Swiss Solar Forecast**, open the entry's menu (⋮) and choose **Delete**. Repeat for every plant. The entities, their history and the device go with the entry.
 2. Remove the integration itself in the **Marketplace** (or HACS), then restart Home Assistant. With a manual installation, delete `custom_components/swiss_solar_forecast` instead.
 3. If the forecast was selected in the energy dashboard, pick another forecast there or none.
+
+## Troubleshooting
+
+- **Sensors unavailable, repair notice "forecast not readable".** The MeteoSwiss files could not be read for several refreshes. Check the internet connection; the service itself is usually back within the hour. Nothing to do on your side.
+- **Forecast far too high or too low.** Check azimuth (180 is south) and tilt first, then the peak power (DC, kWp, not the inverter's AC rating), then name a yield meter for the self-calibration or set the damping factor.
+- **Terrain horizon sensor stays unknown.** The geo API could not be reached yet; the forecast runs without the terrain and the read is tried again by itself (after six hours, then at growing intervals).
+- **Calibration factor does not move.** Look at the attributes: `samples` counts the learned hours. It needs a meter with a numeric state in Wh, kWh or MWh that rises during the hour, and an hour with a forecast worth comparing.
+- **A sensor I expect is missing.** The day after tomorrow, tomorrow's peak, the run and traffic sensors and most of the sensors per plane are created disabled: open the device under **Settings → Devices & services** and enable them in their entity settings. The snow cover, terrain horizon and station correction sensors exist only while their feature is switched on, the calibration factor and the accuracy sensors only with a yield meter, and the two yardstick sensors only with planes chosen from the cadastre (see [What it provides](https://github.com/prusuino/ha_swiss_solar_forecast#what-it-provides)).
+- **Snow cover or low stratus shows "unknown".** The model run in use came without a precipitation forecast (snow cover) or without cloud layers (low stratus).
+- **Station correction shows "unknown".** It is night, no measurement station lies within 25 km and within 300 m of the plant's height, or the station is silent (see [The model](https://github.com/prusuino/ha_swiss_solar_forecast#the-model)).
+- **The accuracy sensors show no value yet.** Only days of which at least 20 hours were counted enter the figures, and the running day never does, so the first value appears after the first full day (see [Forecast accuracy](https://github.com/prusuino/ha_swiss_solar_forecast#forecast-accuracy)).
+- **The calibration or the accuracy figures started anew.** Both do so when you pick another meter; the calibration also when you change the figures of a plane or the inverter limit, the accuracy figures when you change the planes (see [Self-calibration](https://github.com/prusuino/ha_swiss_solar_forecast#self-calibration)).
+- **Diagnostics.** The entry's ⋮ menu → *Download diagnostics* contains the planes, the run, the traffic, the hourly figures, the terrain horizon in brief, what the calibration learned, the station correction with what it learned by the kind of sky and how much of the sky the station's own shade takes, and the accuracy day by day, with your location and the name of the meter redacted and the measurement station left out.
 
 ## Quality scale
 
@@ -233,18 +261,11 @@ The integration declares **Gold** on the [Home Assistant integration quality sca
 ## Notes
 
 - **Update cadence.** MeteoSwiss publishes a new local forecast run every hour. The integration checks every 15 minutes with one HEAD request — a second one when the run of the current hour is not out yet, which is the case for a few minutes after the full hour — and reads the files only when the run has changed.
+- **Reads sparingly**: one HEAD request every 15 minutes tells whether a new model run exists (two in the few minutes after the full hour, while the run of that hour is not out yet); only then are the parameter files read. Four of them cost about 160 KB together with every hourly run; the two cloud layers (about 40 KB each) are read with every third run; the temperature file is laid out differently and costs 2.3 MB, so it is read every six hours only. The series of a file that is not read are kept in between. That makes about 14 MB a day. While the sun is up, the nearest measurement station's file of the day (about 20 KB) is read once in 15 minutes: up to 1 MB a day in summer, a third of that in winter. Once per station its record of the year is read to learn where its sensor stands in the shade (up to 6 MB), and from then on once a day the rows added since (about 65 KB). Diagnostics sensors show the traffic.
 - **Horizon.** Nine days hour by hour; the sensors show today, tomorrow and the day after, the attributes everything.
 - **Units.** Energy in kWh, power in W; the hourly values are the mean power of the hour, so a value of 5000 W for the hour starting 12:00 means 5 kWh between 12:00 and 13:00.
 - **Forecast point.** MeteoSwiss publishes the radiation for the centres of the postal codes. The integration takes the one nearest to your plant — not a measurement station or a mountain point that may lie closer, because those come without radiation.
 - **Known limitations.** The terrain horizon knows no trees and buildings, and the self-calibration needs a meter and a couple of weeks; no bifacial or tracker systems; the inverter limit is a hard clip of the hourly mean, so short peaks above the limit inside an hour are not modelled; under low stratus the day stands and falls with the hour the forecast lets it open; the factors by the kind of sky need a station within 25 km and some days of each sky before they say anything (in midwinter a day has four or five hours that count), and they compare the forecast for your place with the sky above the station; the station's own shade is learned from the stretches that begin out of full sun, so what hides the sun from a station from sunrise on is not recognised, and at a very low sun (below about 10°) the record often cannot tell.
-
-## Troubleshooting
-
-- **Sensors unavailable, repair notice "forecast not readable".** The MeteoSwiss files could not be read for several refreshes. Check the internet connection; the service itself is usually back within the hour. Nothing to do on your side.
-- **Forecast far too high or too low.** Check azimuth (180 is south) and tilt first, then the peak power (DC, kWp, not the inverter's AC rating), then name a yield meter for the self-calibration or set the damping factor.
-- **Terrain horizon sensor stays unknown.** The geo API could not be reached yet; the forecast runs without the terrain and the read is tried again by itself (after six hours, then at growing intervals).
-- **Calibration factor does not move.** Look at the attributes: `samples` counts the learned hours. It needs a meter with a numeric state in Wh, kWh or MWh that rises during the hour, and an hour with a forecast worth comparing.
-- **Diagnostics.** The entry's ⋮ menu → *Download diagnostics* contains the planes, the run, the traffic, the hourly figures, the terrain horizon in brief, what the calibration learned, the station correction with what it learned by the kind of sky and how much of the sky the station's own shade takes, and the accuracy day by day, with your location and the name of the meter redacted and the measurement station left out.
 
 ## Data source & license
 
@@ -253,6 +274,12 @@ Forecast data and station measurements: Federal Office of Meteorology and Climat
 ## Disclaimer
 
 The forecast is a model estimate from a weather forecast. Decisions about energy use, charging or selling are yours; the author accepts no liability for differences between forecast and real yield.
+
+## License
+
+Copyright (C) 2026 prusuino
+
+Source code: GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/LICENSE). You may use, change and share it; if you pass it on, changed or built into something else, that has to be under the same licence and with its source code. It comes without any warranty. Data sources and their attribution are listed in [NOTICE.md](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/NOTICE.md).
 
 ## Related integrations
 
@@ -277,9 +304,3 @@ The forecast is a model estimate from a weather forecast. Decisions about energy
 ## Support
 
 Issues and ideas: [GitHub issues](https://github.com/prusuino/ha_swiss_solar_forecast/issues).
-
-## License
-
-Copyright (C) 2026 prusuino
-
-Source code: GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/LICENSE). You may use, change and share it; if you pass it on, changed or built into something else, that has to be under the same licence and with its source code. It comes without any warranty. Data sources and their attribution are listed in [NOTICE.md](https://github.com/prusuino/ha_swiss_solar_forecast/blob/main/NOTICE.md).
