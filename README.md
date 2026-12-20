@@ -45,8 +45,8 @@ One device per plant, with these sensors for the plant (the planes' sum):
 
 | Entity | Description |
 |---|---|
-| `sensor.swiss_solar_forecast_<id>_energy_today` | Expected energy of the local day, kWh. Attributes: the hourly power for nine days, the daily energy per day, whether the diffuse share came from the forecast, whether the terrain horizon, the self-calibration, the station correction and the correction by the kind of sky are at work, and how many of today's hours count with what the yield meter measured. |
-| `…_energy_tomorrow`, `…_energy_day_after_tomorrow` | The next two days (the day after tomorrow is disabled by default). |
+| `sensor.swiss_solar_forecast_<id>_energy_today` | Expected energy of the local day, kWh. Attributes: `forecast`, today's hours as a list (see [The forecast as a curve](#the-forecast-as-a-curve)), the hourly power for nine days, the daily energy per day, whether the diffuse share came from the forecast, whether the terrain horizon, the self-calibration, the station correction and the correction by the kind of sky are at work, and how many of today's hours count with what the yield meter measured. |
+| `…_energy_tomorrow`, `…_energy_day_after_tomorrow` | The next two days (the day after tomorrow is disabled by default). Attribute `forecast`: the hours of that day as a list. |
 | `…_energy_remaining_today` | What is still to come today, from now: the current hour pro rata, the later hours whole. |
 | `…_power_now`, `…_power_next_hour` | The forecast AC power of the current and the next hour, W. |
 | `…_peak_power_today`, `…_peak_time_today` | Today's highest hourly power and the middle of that hour. |
@@ -209,6 +209,21 @@ condition:
 ## Energy dashboard
 
 Open **Settings → Dashboards → Energy**, in the *Solar panels* section edit your production entity and pick **Swiss Solar Forecast** under *Solar production forecast*. The dashboard then draws the forecast next to the measured production. Several entries (roofs) can be ticked at once; the dashboard adds them up.
+
+## The forecast as a curve
+
+Energy optimisers and charts want the forecast hour by hour. The sensors `…_energy_today`, `…_energy_tomorrow` and `…_energy_day_after_tomorrow` carry it in the attribute `forecast`, each for its own day:
+
+```yaml
+forecast:
+  - start: '2026-06-21T12:00:00+02:00'
+    end: '2026-06-21T13:00:00+02:00'
+    value: 5120
+```
+
+`start` and `end` are in local time, `value` is the mean power of the hour in W for the whole plant. The night's hours are in the list with 0. The attribute is not written to the database.
+
+A tool that reads a forecast from an entity attribute needs these names: the attribute `forecast`, the time in `start`, the power in `value`, and no scaling, as the values are in W already. To cover today and tomorrow, give it both sensors.
 
 ## Installation
 

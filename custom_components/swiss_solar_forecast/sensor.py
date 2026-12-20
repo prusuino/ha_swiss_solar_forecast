@@ -8,7 +8,7 @@ was."""
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -112,6 +112,25 @@ def _kwh(wh: float | None) -> float | None:
     return None if wh is None else round(wh / 1000.0, 3)
 
 
+# the energy sensors that carry the curve of their day, and which day that is
+_CURVE_DAY = {"energy_today": 0, "energy_tomorrow": 1, "energy_day_after_tomorrow": 2}
+
+
+def _curve(series: Series, day: date) -> list[dict[str, Any]]:
+    """The hours of a local day as a list, for what plans with a curve (an
+    energy optimiser, a chart): start and end in local time and the mean
+    power of the hour in W. The night's hours are in it with 0."""
+    hours = sorted((h for h in series.hours if dt_util.as_local(h.start).date() == day), key=lambda h: h.start)
+    return [
+        {
+            "start": dt_util.as_local(h.start).isoformat(),
+            "end": dt_util.as_local(h.start + timedelta(hours=1)).isoformat(),
+            "value": round(h.power_kw * 1000),
+        }
+        for h in hours
+    ]
+
+
 def _value(key: str, series: Series, typical_wh, day0, day1, day2, now: datetime) -> Any:
     """The figure of a key for a series (the plant's or a plane's)."""
     if key == "energy_today":
@@ -206,6 +225,9 @@ def _daylight(snap: ForecastSnapshot) -> list[datetime]:
 class PlantSensor(_Base):
     """The plant: the planes' sum."""
 
+    # the curve changes with every run and would fill the database
+    _unrecorded_attributes = frozenset({"forecast"})
+
     @property
     def native_value(self) -> Any:
         snap: ForecastSnapshot = self.coordinator.data
@@ -248,6 +270,8 @@ class PlantSensor(_Base):
         if self._key == "energy_today":
             day0 = self._days()[0]
             return {
+                # today's hours as a list, the same on the sensors of tomorrow and the day after
+                "forecast": _curve(snap.plant, day0),
                 "hourly": {h.start.isoformat(): round(h.power_kw * 1000) for h in snap.plant.hours},
                 "daily": snap.plant.daily_kwh(),
                 "planes": {p.label: _kwh(series.day_energy_wh(day0)) for p, series in zip(self.coordinator.planes, snap.planes)},
@@ -261,6 +285,8 @@ class PlantSensor(_Base):
                 # whether a factor learned for a kind of sky is at work on the hours further ahead
                 "sky_correction": self.coordinator.sky is not None and self.coordinator.sky.in_force and self.coordinator.station_trust > 0,
             }
+        if self._key in _CURVE_DAY:
+            return {"forecast": _curve(snap.plant, self._days()[_CURVE_DAY[self._key]])}
         if self._key == "best_hours_today":
             day0, day1, _day2 = self._days()
             found = snap.plant.best_window(day0, _BEST_HOURS)

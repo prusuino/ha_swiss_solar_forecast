@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — 2026-12-20
+
+- **The forecast as a curve.** The sensors *Energy today*, *Energy tomorrow* and *Energy the day after tomorrow* carry a new attribute `forecast`: the hours of their day as a list, each with `start`, `end` (local time) and `value`, the mean power of the hour in W. The night's hours are in it with 0. This is the form energy optimisers and charts read. The README has a chapter on it.
+- The attribute is not written to the database.
+- Nothing changes for existing entries: the attribute `hourly` of *Energy today* stays as it is. No additional traffic.
+- Tests for the curve.
+
 ## 1.0.1 — 2026-12-15
 
 - **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
