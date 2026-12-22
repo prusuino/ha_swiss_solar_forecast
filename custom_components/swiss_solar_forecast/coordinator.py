@@ -784,8 +784,12 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         nominal_wh = self.total_kwp * 1000.0  # an hour at peak power
         min_wh, max_wh = max(20.0, 0.02 * nominal_wh), 1.3 * nominal_wh
         counted = calibration.increase(hour_end, reading)
+        # A meter that froze and catches up counts the hours it stood still in
+        # one: together they are what the day brought, so they are let through.
+        day = _local_date(start)
+        most_wh = max_wh * (1 + sum(_local_date(hour) == day for hour in calibration.still_hours()))
         learned = calibration.meter_read(hour_end, reading, min_wh, max_wh)
-        if counted is not None and 0 <= counted <= max_wh:
+        if counted is not None and 0 <= counted <= most_wh:
             # the day's sum takes what was counted in the hour, in place of what was forecast for it
             self.frozen.measure(start, counted)
             if self.accuracy is not None:

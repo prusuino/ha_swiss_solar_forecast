@@ -25,7 +25,10 @@ The learning is deliberately cautious:
   samples come in: after about two weeks of productive hours the measured
   ratio stands alone.
 * Hours with nearly nothing forecast, a meter standing still (outage) or
-  a meter running backwards (reset) are skipped, and so are the hours in
+  a meter running backwards (reset) are skipped. So is the first increase
+  after a standstill in which a real yield was forecast: a meter that
+  froze and catches up counts several hours in one. Skipped are also the
+  hours in
   which the forecast itself sees snow on the modules: what the snow takes
   is no property of the plant to be learned.
 
@@ -65,6 +68,10 @@ LOG_KEEP = timedelta(hours=48)
 AZIMUTH_STEP = 15  # degrees of compass bearing per bin
 ELEVATION_STEP = 10  # degrees of the sun's height per band
 ELEVATION_TOP = 40  # the highest band takes everything above: nothing shades a sun that high
+# A standstill in which this many times the smallest hour worth comparing was
+# forecast is taken for a frozen meter. Below that it can be an inverter not
+# awake yet, and the hour after it is a normal one.
+STILL_FACTOR = 5.0
 BINS_BY = "sun_position"  # marks what the kept bins are keyed by
 
 _TO_WH = {"wh": 1.0, "kwh": 1000.0, "mwh": 1_000_000.0}
@@ -119,6 +126,7 @@ class Calibration:
     stratus_log: set[str] = field(default_factory=set)  # the logged hours (ISO, UTC) the forecast saw under low stratus
     reading_time: str = ""  # the full hour (ISO, UTC) of the last meter reading
     reading_wh: float | None = None
+    still: list[str] = field(default_factory=list)  # hour starts (ISO, UTC) with a yield forecast in which the meter has not moved since its last increase
     samples: int = 0  # hours learned in total
     last_sample: str = ""  # start of the last learned hour
 
@@ -148,6 +156,7 @@ class Calibration:
         limit = _key(now - LOG_KEEP)
         for key in [k for k in self.log if k < limit]:
             del self.log[key]
+        self.still = [key for key in self.still if key >= limit]
         self.stratus_log = {key for key in self.stratus_log if key >= limit}
 
     # ---------------------------------------------------------------- meter
@@ -167,8 +176,22 @@ class Calibration:
         self.reading_time, self.reading_wh = _key(hour_end), reading_wh
         start = hour_end - timedelta(hours=1)
         if reading_wh is None or previous_wh is None or previous_time != _key(start):
+            self.still = []
             return False
+        if reading_wh == previous_wh:
+            if self.log.get(_key(start), 0.0) >= min_wh:
+                self.still.append(_key(start))
+            return False
+        missed = sum(self.log.get(hour, 0.0) for hour in self.still)
+        self.still = []
+        if missed >= STILL_FACTOR * min_wh:
+            return False  # the meter may have caught up on the hours it stood still
         return self.learn(start, reading_wh - previous_wh, min_wh, max_wh)
+
+    def still_hours(self) -> list[datetime]:
+        """The hours with a yield forecast in which the meter has stood still
+        up to its last reading: its next increase may hold them all."""
+        return [datetime.fromisoformat(hour) for hour in self.still]
 
     def learn(self, start: datetime, measured_wh: float, min_wh: float, max_wh: float) -> bool:
         """One finished hour: what the meter counted against what was forecast."""
@@ -261,6 +284,7 @@ class Calibration:
             "stratus_hours": sorted(self.stratus_log),
             "reading_time": self.reading_time,
             "reading_wh": self.reading_wh,
+            "still": self.still,
             "samples": self.samples,
             "last_sample": self.last_sample,
         }
@@ -292,6 +316,7 @@ class Calibration:
                 stratus_log={str(key) for key in (data.get("stratus_hours") or [])},
                 reading_time=str(data.get("reading_time") or ""),
                 reading_wh=None if reading is None else float(reading),
+                still=[_key(datetime.fromisoformat(str(key))) for key in (data.get("still") or [])],
                 samples=int(data.get("samples") or 0),
                 last_sample=last_sample,
             )

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-22
+
+- **Fixed: a yield meter that froze for a few hours and then caught up** made the forecast learn far too high a yield for that part of the sky. Such a catch-up is no longer learned.
+- **Fixed: after a large catch-up of the meter, today's energy stayed too low.** It now counts in full.
+
 ## 1.1.0 — 2026-12-20
 
 - **The forecast as a curve.** The sensors *Energy today*, *Energy tomorrow* and *Energy the day after tomorrow* carry a new attribute `forecast`: the hours of their day as a list, each with `start`, `end` (local time) and `value`, the mean power of the hour in W. The night's hours are in it with 0. This is the form energy optimisers and charts read. The README has a chapter on it.

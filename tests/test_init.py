@@ -401,6 +401,31 @@ async def test_calibration_learns_from_the_yield_meter(hass: HomeAssistant, enab
 
 
 @freeze_time(NOW)
+async def test_a_frozen_meter_that_catches_up_keeps_the_day_right(hass: HomeAssistant, enable_custom_integrations, fake_forecast, freezer) -> None:
+    freezer.move_to(NOW)
+    await hass.config.async_set_time_zone("Europe/Zurich")
+    hass.states.async_set("sensor.pv_total", "1000.0", {"unit_of_measurement": "kWh"})
+    entry = _entry(options={"yield_sensor": "sensor.pv_total"})
+    await _setup(hass, entry)
+    before = float(hass.states.get(PREFIX + "energy_today").state)
+    # the readings of 11 to 13 UTC are the same, then 24 kWh come at once: more than the plant makes in one hour
+    for hour in (11, 12, 13):
+        await _full_hour(hass, freezer, datetime(2026, 6, 21, hour, 0, 5, tzinfo=UTC))
+    plant = entry.runtime_data.data.plant
+    forecast_kwh = sum(plant.hour_at(datetime(2026, 6, 21, hour, 30, tzinfo=UTC)).energy_wh for hour in (11, 12, 13)) / 1000.0
+    hass.states.async_set("sensor.pv_total", "1024.0", {"unit_of_measurement": "kWh"})
+    await _full_hour(hass, freezer, datetime(2026, 6, 21, 14, 0, 5, tzinfo=UTC))
+    assert hass.states.get(PREFIX + "calibration_factor").attributes["samples"] == 0
+    today = hass.states.get(PREFIX + "energy_today")
+    assert today.attributes["measured_hours"] == 3
+    assert abs(float(today.state) - (before - forecast_kwh + 24.0)) < 0.05
+
+    # a jump without a standstill before it is still no yield
+    hass.states.async_set("sensor.pv_total", "1048.0", {"unit_of_measurement": "kWh"})
+    await _full_hour(hass, freezer, datetime(2026, 6, 21, 15, 0, 5, tzinfo=UTC))
+    assert hass.states.get(PREFIX + "energy_today").attributes["measured_hours"] == 3
+
+
 async def test_no_yield_meter_no_calibration(hass: HomeAssistant, enable_custom_integrations, fake_forecast) -> None:
     entry = _entry()
     await _setup(hass, entry)

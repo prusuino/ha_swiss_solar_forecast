@@ -194,6 +194,44 @@ def test_factors_learned_per_hour_of_the_day_move_to_the_sky() -> None:
     assert Calibration.from_dict({**old, "last_sample": ""}, "x", LAT, LON).bins == {}
 
 
+def _meter(cal: Calibration, *readings: float, start: datetime = DAY) -> list[bool]:
+    return [cal.meter_read(start + index * HOUR, reading, MIN_WH, MAX_WH) for index, reading in enumerate(readings)]
+
+
+def test_a_meter_that_froze_and_catches_up_teaches_nothing() -> None:
+    cal = _calibration("x")
+    cal.record_forecast([(DAY + index * HOUR, 4000.0) for index in range(5)], DAY)
+    # an hour as forecast, two in which the meter stood still, 8 kWh at once, an hour as forecast
+    assert _meter(cal, 50000.0, 54000.0, 54000.0, 54000.0) == [False, True, False, False]
+    assert cal.still_hours() == [DAY + HOUR, DAY + 2 * HOUR]
+    cal = Calibration.from_dict(cal.as_dict(), "x", LAT, LON)  # a restart in between
+    assert cal.still_hours() == [DAY + HOUR, DAY + 2 * HOUR]
+    assert _meter(cal, 62000.0, 66000.0, start=DAY + 4 * HOUR) == [False, True]
+    assert cal.still_hours() == [] and cal.samples == 2 and cal.overall == 1.0
+    # what an earlier version kept knows no still hours
+    kept = cal.as_dict()
+    del kept["still"]
+    assert Calibration.from_dict(kept, "x", LAT, LON).still_hours() == []
+
+
+def test_a_short_or_dark_standstill_leaves_the_next_hour_a_normal_one() -> None:
+    # the inverter is not awake yet in the first dim hours
+    cal = _calibration()
+    cal.record_forecast([(DAY, 100.0), (DAY + HOUR, 600.0), (DAY + 2 * HOUR, 4000.0)], DAY)
+    assert _meter(cal, 50000.0, 50000.0, 50000.0, 53000.0) == [False, False, False, True]
+    # a gap in the readings ends the standstill: the hours after it have a start of their own
+    cal = _calibration()
+    cal.record_forecast([(DAY + index * HOUR, 4000.0) for index in range(4)], DAY)
+    assert _meter(cal, 50000.0, 50000.0) == [False, False] and cal.still_hours() == [DAY]
+    assert not cal.meter_read(DAY + 2 * HOUR, None, MIN_WH, MAX_WH)
+    assert cal.still_hours() == []
+    # a meter that stands still for days is not remembered for ever
+    cal.record_forecast([(DAY + 3 * HOUR, 4000.0)], DAY + 3 * HOUR)
+    assert _meter(cal, 50000.0, 50000.0, start=DAY + 3 * HOUR) == [False, False] and len(cal.still_hours()) == 1
+    cal.record_forecast([], DAY + timedelta(days=4))
+    assert cal.still_hours() == []
+
+
 # An hour before a November noon, the season of the low stratus.
 GREY = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
 
