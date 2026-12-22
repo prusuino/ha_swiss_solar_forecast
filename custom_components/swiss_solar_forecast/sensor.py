@@ -37,6 +37,11 @@ _META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass | 
     "energy_tomorrow": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
     "energy_remaining_today": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
     "energy_day_after_tomorrow": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, False, None),
+    # the range the day will most likely end in, learned from the days before (only with a yield meter)
+    "energy_today_low": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
+    "energy_today_high": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, False, None),
+    "energy_tomorrow_low": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
+    "energy_tomorrow_high": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, False, None),
     "power_now": (SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, True, None),
     "power_next_hour": (SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, True, None),
     "peak_power_today": (SensorDeviceClass.POWER, UnitOfPower.WATT, None, True, None),
@@ -60,6 +65,7 @@ _META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass | 
     "accuracy_7_days": (None, "%", SensorStateClass.MEASUREMENT, True, EntityCategory.DIAGNOSTIC),
     "accuracy_30_days": (None, "%", SensorStateClass.MEASUREMENT, True, EntityCategory.DIAGNOSTIC),
 }
+_RANGE_KEYS = ("energy_today_low", "energy_today_high", "energy_tomorrow_low", "energy_tomorrow_high")
 _ROOF_KEYS = ("typical_day_energy", "forecast_vs_typical")
 _ACCURACY_DAYS = {"accuracy_7_days": 7, "accuracy_30_days": 30}
 # per plane: the figures worth a sensor of their own (the rest is in the plant's attributes)
@@ -80,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry
         "calibration_factor": coordinator.calibration is not None,
         "accuracy_7_days": coordinator.accuracy is not None,
         "accuracy_30_days": coordinator.accuracy is not None,
+        **dict.fromkeys(_RANGE_KEYS, coordinator.accuracy is not None),
     }
     entities: list[SensorEntity] = [
         PlantSensor(coordinator, entry, key) for key in _META if (any_roof or key not in _ROOF_KEYS) and optional.get(key, True)
@@ -195,7 +202,7 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
         # the id suggested on first creation: keeps two plants apart, stays stable on renames
         self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{suffix}{key}"
         self._attr_device_info = device_info(entry)
-        if key in ("energy_today", "energy_tomorrow", "energy_day_after_tomorrow", "energy_remaining_today", "typical_day_energy"):
+        if key in ("energy_today", "energy_tomorrow", "energy_day_after_tomorrow", "energy_remaining_today", "typical_day_energy", *_RANGE_KEYS):
             self._attr_suggested_display_precision = 2
         elif unit == UnitOfPower.WATT:
             self._attr_suggested_display_precision = 0
@@ -225,6 +232,24 @@ def _daylight(snap: ForecastSnapshot) -> list[datetime]:
 class PlantSensor(_Base):
     """The plant: the planes' sum."""
 
+    def _range_wh(self) -> float | None:
+        """The low or high figure of today or tomorrow. Of today only what is
+        still to come is uncertain: the hours that are over count as they are."""
+        accuracy = self.coordinator.accuracy
+        day0, day1, _day2 = self._days()
+        spread = None if accuracy is None else accuracy.spread(day0)
+        if spread is None:
+            return None
+        plant = self.coordinator.data.plant
+        factor = spread[0] if self._key.endswith("_low") else spread[1]
+        if self._key.startswith("energy_tomorrow"):
+            tomorrow = plant.day_energy_wh(day1)
+            return None if tomorrow is None else tomorrow * factor
+        today, remaining = plant.day_energy_wh(day0), plant.remaining_today_wh(dt_util.utcnow())
+        if today is None or remaining is None:
+            return None
+        return max(0.0, today - remaining) + remaining * factor
+
     # the curve changes with every run and would fill the database
     _unrecorded_attributes = frozenset({"forecast"})
 
@@ -251,6 +276,8 @@ class PlantSensor(_Base):
         if self._key in _ACCURACY_DAYS:
             accuracy = self.coordinator.accuracy
             return None if accuracy is None else accuracy.figures(day0, _ACCURACY_DAYS[self._key])["day_ahead_accuracy"]
+        if self._key in _RANGE_KEYS:
+            return _kwh(self._range_wh())
         if self._key == "snow_cover":
             hour = snap.plant.hour_at(dt_util.utcnow())
             return round(hour.snow_cover * 100) if hour and snap.snow_known else None
@@ -375,6 +402,16 @@ class PlantSensor(_Base):
             figures = accuracy.figures(self._days()[0], _ACCURACY_DAYS[self._key])
             del figures["day_ahead_accuracy"]  # the state
             return figures
+        if self._key in _RANGE_KEYS:
+            accuracy = self.coordinator.accuracy
+            spread = None if accuracy is None else accuracy.spread(self._days()[0])
+            if spread is None:
+                return None
+            return {
+                # what the energy still to come is multiplied with, and the days this was learned from
+                "factor": round(spread[0] if self._key.endswith("_low") else spread[1], 3),
+                "days": spread[2],
+            }
         if self._key == "low_stratus_today":
             if not snap.stratus_known:
                 return None

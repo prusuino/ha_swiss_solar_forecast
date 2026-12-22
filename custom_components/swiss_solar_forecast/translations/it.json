@@ -154,6 +154,18 @@
       "energy_tomorrow": {
         "name": "Energia domani"
       },
+      "energy_today_low": {
+        "name": "Energia oggi, prudente"
+      },
+      "energy_today_high": {
+        "name": "Energia oggi, al massimo"
+      },
+      "energy_tomorrow_low": {
+        "name": "Energia domani, prudente"
+      },
+      "energy_tomorrow_high": {
+        "name": "Energia domani, al massimo"
+      },
       "energy_remaining_today": {
         "name": "Energia restante oggi"
       },

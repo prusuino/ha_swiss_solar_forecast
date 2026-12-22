@@ -47,6 +47,8 @@ One device per plant, with these sensors for the plant (the planes' sum):
 |---|---|
 | `sensor.swiss_solar_forecast_<id>_energy_today` | Expected energy of the local day, kWh. Attributes: `forecast`, today's hours as a list (see [The forecast as a curve](#the-forecast-as-a-curve)), the hourly power for nine days, the daily energy per day, whether the diffuse share came from the forecast, whether the terrain horizon, the self-calibration, the station correction and the correction by the kind of sky are at work, and how many of today's hours count with what the yield meter measured. |
 | `…_energy_tomorrow`, `…_energy_day_after_tomorrow` | The next two days (the day after tomorrow is disabled by default). Attribute `forecast`: the hours of that day as a list. |
+| `…_energy_today_low`, `…_energy_tomorrow_low` | With a yield meter, from the 14th full day on: the cautious figure in kWh, for automations that must not count on the sun. About nine in ten of the past days delivered at least that much of what was forecast (see [The cautious figure](#the-cautious-figure)). Attributes: the factor on the forecast and the days it was learned from. |
+| `…_energy_today_high`, `…_energy_tomorrow_high` | The same at the other end: about nine in ten of the past days stayed below it (disabled by default). |
 | `…_energy_remaining_today` | What is still to come today, from now: the current hour pro rata, the later hours whole. |
 | `…_power_now`, `…_power_next_hour` | The forecast AC power of the current and the next hour, W. |
 | `…_peak_power_today`, `…_peak_time_today` | Today's highest hourly power and the middle of that hour. |
@@ -172,6 +174,16 @@ Only days of which at least 20 hours were counted enter the figures, and the run
 
 **Your figures make the forecast better for everyone.** Nothing is sent anywhere by itself. If you want to help, download the diagnostics of the entry (⋮ menu → *Download diagnostics*) and attach them to a [forecast accuracy report](https://github.com/prusuino/ha_swiss_solar_forecast/issues/new?template=forecast_accuracy.yml). The file carries, day by day for the last 30 days, the measured energy, the forecast and the day-ahead forecast, with what the calibration learned, what the station correction did and what it learned by the kind of sky — and neither your location nor the name of your meter or of the station.
 
+## The cautious figure
+
+The forecast is the best guess for a day, and a guess can miss: whether the fog lifts often decides over half a day's yield or more, and no forecast knows it the evening before. For a decision that must not go wrong – leaving the battery uncharged tonight, waiting with the hot water – `…_energy_tomorrow_low` and `…_energy_today_low` are the better figure.
+
+They need no setting. The integration compares what the yield meter counted on each of the last 40 days with what was forecast when that day began, leaves the poorest tenth of the days aside and multiplies the forecast with the lowest share that remains. In a foggy winter that share can be a third, in a steady summer it is close to 1. Of the running day only the hours still to come are treated this way; what the meter has counted stands.
+
+- They are plain numbers, used in a numeric state condition or trigger like every other sensor here.
+- They are *unknown* until 14 full days are recorded, and only there with a yield meter.
+- They learn from the season behind: after a change of weather it takes some weeks until the range fits again. About one day in ten still ends below the low figure.
+
 ## Damping by hand
 
 Without a yield meter: compare `…_energy_today` with the daily energy of your inverter over a couple of weeks with mixed weather. If the forecast runs 10 % high, set the damping factor to 0.9; if one plane is partly shaded in the morning, a lower factor on that plane is the remedy.
@@ -183,6 +195,7 @@ The sensors are plain numbers and timestamps, so the automation editor can use t
 - *Charge the car when more than 20 kWh are still to come today*: numeric state condition on `…_energy_remaining_today`.
 - *Start the heat pump an hour before today's peak*: time trigger with an offset on `…_peak_time_today`.
 - *Run the dishwasher in the best three hours*: time trigger on `…_best_hours_today`. For an appliance that runs two hours, the attribute `start_by_hours` holds the start of the best two: `{{ state_attr('sensor.swiss_solar_forecast_<id>_best_hours_today', 'start_by_hours')['2'] }}`.
+- *Charge the battery from the grid tonight unless tomorrow is sunny for sure*: numeric state condition on `…_energy_tomorrow_low` below what the house needs.
 - *Warn the evening before a poor day*: numeric state trigger on `…_energy_tomorrow` below a threshold at 20:00.
 
 Two of them as YAML; replace `<id>` with the one in your entity ids.

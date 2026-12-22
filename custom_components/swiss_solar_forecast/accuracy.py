@@ -17,6 +17,11 @@ The figures are deliberately plain:
   came an hour early counts twice here and not at all in the day's sum.
 * Bias: whether the forecast was too high (+) or too low (−) on the whole.
 
+The same days tell how far the measured energy may lie from a forecast:
+the range a day will most likely end in is the forecast times the lowest
+and the highest shares of it that the past days delivered, the tenth of
+the days furthest out left aside on either side.
+
 Only days of which nearly every hour was counted enter the figures, so a
 day with Home Assistant switched off at noon does not look like a miss.
 Pure arithmetic and plain data; the local date comes from the caller."""
@@ -29,6 +34,8 @@ from datetime import UTC, date, datetime, timedelta
 PENDING_KEEP = timedelta(hours=48)
 DAYS_KEEP = 40
 HOURS_COMPLETE = 20  # counted hours from which a day enters the figures
+SPREAD_DAYS = 14  # complete days from which the range of a forecast says something
+SPREAD_OUTSIDE = 0.1  # share of the past days left aside below the range, and as many above it
 
 # a day's sums
 _MEASURED, _FORECAST, _HOUR_ERROR, _HOURS, _MEASURED_AHEAD, _AHEAD, _AHEAD_HOURS = range(7)
@@ -111,6 +118,28 @@ class Accuracy:
             "forecast_kwh": round(forecast / 1000.0, 2),
             "measured_kwh": round(measured / 1000.0, 2),
         }
+
+    def spread(self, today: date) -> tuple[float, float, int] | None:
+        """What the days before `today` delivered of what was forecast when
+        they began: the low and the high factor on a forecast, and the
+        number of days behind them. None with too few days. The forecast
+        itself always lies in the range."""
+        last = today.isoformat()
+        shares = sorted(
+            sums[_MEASURED_AHEAD] / sums[_AHEAD]
+            for day, sums in self.days.items()
+            if day < last and sums[_AHEAD_HOURS] >= HOURS_COMPLETE and sums[_AHEAD] > 0
+        )
+        if len(shares) < SPREAD_DAYS:
+            return None
+
+        def share_at(position: float) -> float:
+            place = position * (len(shares) - 1)
+            below = int(place)
+            above = min(below + 1, len(shares) - 1)
+            return shares[below] + (shares[above] - shares[below]) * (place - below)
+
+        return min(share_at(SPREAD_OUTSIDE), 1.0), max(share_at(1.0 - SPREAD_OUTSIDE), 1.0), len(shares)
 
     def daily(self, today: date, days: int) -> list[dict[str, float | int | str | None]]:
         """The complete days among the `days` before `today`, a row each, oldest first."""

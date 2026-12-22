@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 — unreleased
+
+- **New: a cautious figure for today and tomorrow.** `…_energy_today_low` and `…_energy_tomorrow_low` tell in kWh what the day will most likely deliver at least – a plain number for automations that must not count on the sun, such as charging a battery at night. It is learned from the last 40 days, by what the yield meter counted against what was forecast in the evening before. There is nothing to set; it needs the yield meter and appears after 14 full days. The figure for the other end, `…_energy_today_high` and `…_energy_tomorrow_high`, is disabled by default. All other sensors are unchanged.
+
 ## 1.1.1 — 2026-12-22
 
 - **Fixed: a yield meter that froze for a few hours and then caught up** made the forecast learn far too high a yield for that part of the sky. Such a catch-up is no longer learned.

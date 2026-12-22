@@ -3,6 +3,10 @@
     "sensor": {
       "energy_today": { "default": "mdi:solar-power-variant" },
       "energy_tomorrow": { "default": "mdi:solar-power-variant-outline" },
+      "energy_today_low": { "default": "mdi:arrow-collapse-down" },
+      "energy_today_high": { "default": "mdi:arrow-collapse-up" },
+      "energy_tomorrow_low": { "default": "mdi:arrow-collapse-down" },
+      "energy_tomorrow_high": { "default": "mdi:arrow-collapse-up" },
       "energy_remaining_today": { "default": "mdi:sun-clock" },
       "energy_day_after_tomorrow": { "default": "mdi:solar-power-variant-outline" },
       "power_now": { "default": "mdi:solar-power" },

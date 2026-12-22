@@ -154,6 +154,18 @@
       "energy_tomorrow": {
         "name": "Ertrag morgen"
       },
+      "energy_today_low": {
+        "name": "Ertrag heute, vorsichtig"
+      },
+      "energy_today_high": {
+        "name": "Ertrag heute, höchstens"
+      },
+      "energy_tomorrow_low": {
+        "name": "Ertrag morgen, vorsichtig"
+      },
+      "energy_tomorrow_high": {
+        "name": "Ertrag morgen, höchstens"
+      },
       "energy_remaining_today": {
         "name": "Ertrag Rest heute"
       },
