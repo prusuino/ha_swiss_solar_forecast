@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 — unreleased
+## 1.2.0 — 2026-12-23
 
 - **New: a cautious figure for today and tomorrow.** `…_energy_today_low` and `…_energy_tomorrow_low` tell in kWh what the day will most likely deliver at least – a plain number for automations that must not count on the sun, such as charging a battery at night. It is learned from the last 40 days, by what the yield meter counted against what was forecast in the evening before. There is nothing to set; it needs the yield meter and appears after 14 full days. The figure for the other end, `…_energy_today_high` and `…_energy_tomorrow_high`, is disabled by default. All other sensors are unchanged.
 - **The hours just ahead follow a winter sky better.** Until now the station's last hour corrected the forecast by a ratio. That fits summer clouds, but not fog that stays although the forecast shows sun, or a sun that broke through where the forecast is grey. In the season of low sun the measured sky itself is now carried forward: much of it in the next hour, less with every hour, for up to six hours. In spring and autumn both ways slide into each other; from late April to late August nothing changes. Set against six Swiss measurement stations over fifteen months, the winter forecast of the next four hours was on average two points more accurate than with the ratio. Nothing to set. It also works in grey hours, when the forecast has too little light for a ratio. New attributes on *Station correction*: `clear_sky_share` and `clear_sky_weight`.
