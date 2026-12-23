@@ -283,15 +283,15 @@ async def test_options_terrain_horizon_and_yield_meter(hass: HomeAssistant, enab
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"plane": "plant"})
         assert result["step_id"] == "plant"
-        assert {"plant_inverter_kw", "terrain_horizon", "snow", "station_correction", "yield_sensor"} == {str(k) for k in result["data_schema"].schema}
-        switches = {"terrain_horizon": False, "snow": False, "station_correction": False}
+        assert {"plant_inverter_kw", "terrain_horizon", "snow", "station_correction", "second_model", "yield_sensor"} == {str(k) for k in result["data_schema"].schema}
+        switches = {"terrain_horizon": False, "snow": False, "station_correction": False, "second_model": True}
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"plant_inverter_kw": 12.0, **switches, "yield_sensor": "sensor.pv_total"}
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert entry.options == {"plant_inverter_kw": 12.0, **switches, "yield_sensor": "sensor.pv_total"}
         # the meter is taken out again, the horizon, the snow and the station are switched back on
-        switches = {"terrain_horizon": True, "snow": True, "station_correction": True}
+        switches = {"terrain_horizon": True, "snow": True, "station_correction": True, "second_model": False}
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"plane": "plant"})
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"plant_inverter_kw": 12.0, **switches})
@@ -453,7 +453,7 @@ async def test_a_meter_serves_one_entry_in_the_options(hass: HomeAssistant, enab
     first.add_to_hass(hass)
     second = MockConfigEntry(domain=DOMAIN, unique_id="46.9500,7.4500:field", title="Field", data={**first.data, "name": "Field"})
     second.add_to_hass(hass)
-    figures = {"plant_inverter_kw": 9.0, "terrain_horizon": False, "snow": True, "station_correction": True}
+    figures = {"plant_inverter_kw": 9.0, "terrain_horizon": False, "snow": True, "station_correction": True, "second_model": False}
     with patch("custom_components.swiss_solar_forecast.async_setup_entry", return_value=True):
         result = await hass.config_entries.options.async_init(second.entry_id)
         result = await hass.config_entries.options.async_configure(result["flow_id"], {"plane": "plant"})

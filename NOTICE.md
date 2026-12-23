@@ -8,6 +8,10 @@ The station correction uses the ten-minute global radiation of the **MeteoSwiss 
 
 The integration is not affiliated with or endorsed by MeteoSwiss.
 
+## Data — ICON-EU through Open-Meteo (optional)
+
+With the option *Second weather model* switched on, the radiation of **ICON-EU**, the European weather model of Germany's National Meteorological Service (**Deutscher Wetterdienst, DWD**), is read from the point forecast of **[Open-Meteo.com](https://open-meteo.com/)**, licence **CC BY 4.0**, and mixed into the MeteoSwiss forecast. The free service of Open-Meteo is for non-commercial use. The integration is not affiliated with or endorsed by the DWD or Open-Meteo.
+
 ## Roof data — Sonnendach (SFOE)
 
 The roof planes offered at setup, with their orientation, tilt, area, suitability class and long-term yield, come from **Sonnendach**, the solar cadastre of the Swiss Federal Office of Energy (SFOE), published as open government data (dataset *Solarenergie: Eignung Dächer*) and read through the federal geo API (api3.geo.admin.ch). Source attribution: Bundesamt für Energie BFE. The address search uses the federal address register through the same API (swisstopo).

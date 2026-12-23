@@ -25,6 +25,9 @@ leave it alone, and with the meter the day's sum takes what was counted
 in it. All of it lives in a small store of the entry, so a restart loses
 nothing.
 
+On request a second weather model is mixed in: one small request every
+three hours, and when it does not answer, MeteoSwiss alone.
+
 It wakes every 15 minutes, asks with one HEAD request whether a new run
 exists (with a second one in the minutes after the full hour, while the
 run of that hour is not out yet) and reads the files only then, with
@@ -54,7 +57,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import bias, fog, nowcast
+from . import bias, fog, nowcast, second_model
 from .accuracy import Accuracy
 from .bias import SkyBias
 from .calibration import Calibration, energy_wh, sun_bin
@@ -76,6 +79,7 @@ from .const import (
     CONF_POINT_TYPE,
     CONF_ROOF_IRRADIATION,
     CONF_ROOF_MONTHLY,
+    CONF_SECOND_MODEL,
     CONF_SNOW,
     CONF_STATION,
     CONF_TILT,
@@ -116,7 +120,7 @@ from .ogd import (
 )
 from .skyview import SkyView
 from .snow import COVER_SHOWN, GROUND_SNOW_MM, SnowState
-from .solar import HourForecast, Plane, forecast_hours, plane_power_kw, sun_position
+from .solar import HourForecast, Plane, forecast_hours, clear_sky_hour, plane_power_kw, sun_position
 from .sonnendach import typical_day_kwh
 
 _LOGGER = logging.getLogger(__name__)
@@ -469,6 +473,10 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._station_task = None
         self._station_retry_at: datetime | None = None
         self._correction: nowcast.Correction | None = None
+        self.use_second_model = bool(entry.options.get(CONF_SECOND_MODEL, False))
+        self._second: second_model.Radiation = {}  # the second model's radiation, by hour end
+        self._second_read: datetime | None = None  # when it was read
+        self._second_next: datetime | None = None  # when it is asked again
         self.sky: SkyBias | None = None  # what the weather model gets wrong by the kind of sky, learned from the station
         self.sky_view: SkyView | None = None  # the part of the sky the station's sensor sees the sun in, from its record
         self._record_retry_at: datetime | None = None
@@ -503,7 +511,9 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self.frozen = Frozen.from_dict(kept.get("frozen"), self._fingerprint())
         if self.use_station:
             self._station = _kept_station(kept.get("station"))
-            self.sky = SkyBias.from_dict(kept.get("sky"), self.lat, self.lon)
+            # what one mix of weather models gets wrong is no lesson for another
+            same = (kept.get("sky_source") or "") == self._sky_source
+            self.sky = SkyBias.from_dict(kept.get("sky") if same else None, self.lat, self.lon)
             if self._station.get("abbr"):
                 self.sky_view = SkyView.from_dict(kept.get("sky_view"), self._station["abbr"], self.lat, self.lon)
         if self.yield_sensor:
@@ -522,6 +532,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             "frozen": self.frozen.as_dict(),
             "station": self._station or None,
             "sky": self.sky.as_dict() if self.sky is not None else None,
+            "sky_source": self._sky_source,
             "sky_view": self.sky_view.as_dict() if self.sky_view is not None else None,
         }
 
@@ -628,7 +639,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         if view is not None:
             # what the station measured while its sensor stood in the shade says nothing about the sky
             values = view.usable(values)
-        forecast = dict(self._series.get(PARAM_GLOBAL, []))
+        forecast, _diffuse = self._radiation()
         found = nowcast.correction(values, forecast, dt_util.utcnow(), self.lat, self.lon, float(self._station["distance_km"]))
         # the hours the station has finished today teach what the weather model gets wrong under their kind of sky
         learned = self.sky.learn(values) if self.sky is not None else 0
@@ -676,6 +687,46 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._station = {**chosen, "checked": checked.isoformat(), "at": [round(self.lat, 3), round(self.lon, 3)]}
         self._store.async_delay_save(self._kept, _SAVE_DELAY)
         return values
+
+    # --------------------------------------------------------- second model
+
+    @property
+    def _sky_source(self) -> str:
+        """The weather model beside MeteoSwiss whose faults the kinds of sky are learned with (empty: none)."""
+        return second_model.MODEL if self.use_second_model else ""
+
+    @property
+    def second_model_read(self) -> datetime | None:
+        """When the second model that is mixed in was read; None while there is none."""
+        if self._second_read is None or dt_util.utcnow() - self._second_read > second_model.MAX_AGE:
+            return None
+        return self._second_read
+
+    async def _async_read_second_model(self) -> bool:
+        """Read the second model when it is wanted and due; returns whether
+        the forecast has to be computed again. Without an answer the last
+        one serves for a while, then MeteoSwiss alone."""
+        now = dt_util.utcnow()
+        if not self.use_second_model or (self._second_next is not None and now < self._second_next):
+            return False
+        try:
+            found, nbytes = await second_model.async_fetch(async_get_clientsession(self.hass), self.lat, self.lon)
+        except second_model.SecondModelError as err:
+            self._account(self._snapshot, 1, 0)
+            self._second_next = now + second_model.RETRY
+            _LOGGER.debug("Second model not read, next try in %s: %s", second_model.RETRY, err)
+            if self._second and self.second_model_read is None:
+                self._second = {}
+                return True
+            return False
+        self._account(self._snapshot, 1, nbytes)
+        self._second, self._second_read, self._second_next = found, now, now + second_model.READ_EVERY
+        return True
+
+    def _radiation(self) -> tuple[dict[datetime, float | None], dict[datetime, float | None]]:
+        """The global and the diffuse radiation the forecast stands on, by hour end: MeteoSwiss, and the second model where there is one."""
+        ghi, dhi = dict(self._series.get(PARAM_GLOBAL, [])), dict(self._series.get(PARAM_DIFFUSE, []))
+        return second_model.mixed(ghi, dhi, self._second, self.lat) if self._second else (ghi, dhi)
 
     # ------------------------------------------------------------- sky view
 
@@ -822,6 +873,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         return sum(values) if values else None
 
     async def _async_update_data(self) -> ForecastSnapshot:
+        fetched = self._snapshot.fetched
+        second = await self._async_read_second_model()
         try:
             snap = await self._async_fetch()
         except UpdateFailed as err:
@@ -832,6 +885,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             # the station fell silent or the sun went down: back to the forecast as the run has it
             self._correction = None
             self._compute(snap)
+        elif second and snap.fetched == fetched:
+            self._compute(snap)  # no new run, but a new second model
         self._start_horizon_read()
         self._start_station_read()
         return snap
@@ -862,8 +917,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
     def _compute(self, snap: ForecastSnapshot) -> None:
         """Every plane's output from the kept series, and the plant's sum."""
         now = dt_util.utcnow()
-        ghi = dict(self._series.get(PARAM_GLOBAL, []))
-        dhi = dict(self._series.get(PARAM_DIFFUSE, []))
+        ghi, dhi = self._radiation()
         temp = dict(self._series.get(PARAM_TEMPERATURE, []))
         wind = dict(self._series.get(PARAM_WIND, []))  # km/h
         precipitation = dict(self._series.get(PARAM_PRECIPITATION, []))
@@ -879,7 +933,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             # beyond the reach of the last hour's measurement
             rows = bias.corrected(rows, sky, self._correction, now, self.station_trust)
         # what a station nearby measured in the last hour corrects the hours just ahead
-        rows = nowcast.corrected(rows, self._correction, now)
+        rows = nowcast.corrected(rows, self._correction, now, lambda start: clear_sky_hour(start, self.lat, self.lon))
         horizon = self.horizon.elevation_at if self.horizon is not None else None
         snow = self.snow
         albedo: dict[datetime, float] | None = None
@@ -903,7 +957,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         # the hours under low stratus, told from the forecast as it came (before the station's correction)
         low = dict(self._series.get(PARAM_CLOUD_LOW, []))
         mid = dict(self._series.get(PARAM_CLOUD_MID, []))
-        grey = fog.stratus_hours(low, mid, precipitation, ghi, dhi)
+        grey = fog.stratus_hours(low, mid, precipitation, dict(self._series.get(PARAM_GLOBAL, [])), dict(self._series.get(PARAM_DIFFUSE, [])))
         snap.stratus_known = bool(low) and bool(mid)
         snap.stratus = frozenset(h.start for h in raw_plant if h.start in grey and (h.ghi or 0) > 0)
         calibration = self.calibration

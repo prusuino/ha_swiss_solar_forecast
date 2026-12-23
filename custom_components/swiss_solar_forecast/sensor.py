@@ -20,8 +20,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import SolarForecastConfigEntry, fog
-from .const import ATTRIBUTION, DOMAIN
+from . import SolarForecastConfigEntry, fog, second_model
+from .const import ATTRIBUTION, ATTRIBUTION_SECOND_MODEL, DOMAIN
 from .coordinator import ForecastSnapshot, PlaneConfig, Series, SolarForecastCoordinator
 from .device import device_info, entry_suffix
 from .horizon import ATTRIBUTION_TERRAIN
@@ -196,6 +196,8 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
             self._attr_attribution = ATTRIBUTION_SONNENDACH
         elif key == "terrain_horizon":
             self._attr_attribution = ATTRIBUTION_TERRAIN
+        elif coordinator.use_second_model:
+            self._attr_attribution = ATTRIBUTION_SECOND_MODEL
         self._attr_entity_registry_enabled_default = enabled
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{suffix}{key}"
@@ -268,7 +270,7 @@ class PlantSensor(_Base):
         if self._key == "station_correction":
             # what the station measured in the last hour, in percent of what was forecast for it
             found = self.coordinator.correction
-            return None if found is None else round(found.ratio * 100)
+            return None if found is None or not found.comparable else round(found.ratio * 100)
         if self._key == "calibration_factor":
             calibration = self.coordinator.calibration
             return None if calibration is None else round(calibration.overall, 3)
@@ -311,6 +313,8 @@ class PlantSensor(_Base):
                 "station_correction": self.coordinator.correction is not None,
                 # whether a factor learned for a kind of sky is at work on the hours further ahead
                 "sky_correction": self.coordinator.sky is not None and self.coordinator.sky.in_force and self.coordinator.station_trust > 0,
+                # whether the second weather model is mixed in
+                "second_model": second_model.NAME if self.coordinator.second_model_read is not None else None,
             }
         if self._key in _CURVE_DAY:
             return {"forecast": _curve(snap.plant, self._days()[_CURVE_DAY[self._key]])}
@@ -384,6 +388,10 @@ class PlantSensor(_Base):
                 "measured_at": None if found is None else found.measured_at.isoformat(),
                 # the share of the difference that is applied to the current hour
                 "weight": None if found is None else round(found.weight(now), 2),
+                # the season of low sun: the share of a cloudless sky's radiation the station received, which is
+                # carried forward, and how much of the current hour is taken from it
+                "clear_sky_share": None if found is None or found.sky is None else round(found.sky * 100),
+                "clear_sky_weight": None if found is None else round(found.season * found.sky_weight(now), 2),
                 # what was learned for the hours further ahead: the factor on the forecast radiation under a clear,
                 # a mixed and a grey sky (none while a sky has too few hours), and the hours behind each (older ones fade)
                 "sky_factors": None if sky is None else sky.factors(),

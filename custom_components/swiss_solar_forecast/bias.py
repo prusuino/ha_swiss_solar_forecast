@@ -37,13 +37,14 @@ Pure arithmetic and plain data, so it can be tested without a network.
 """
 from __future__ import annotations
 
-import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .nowcast import REACH_HOURS, Correction
-from .solar import sun_position
+from .solar import clear_sky, clear_sky_hour, sun_position
+
+__all__ = ["CLEAR", "GREY", "MIXED", "SKIES", "SkyBias", "clear_sky", "clear_sky_hour", "corrected", "sky_of"]
 
 CLEAR = "clear"
 MIXED = "mixed"
@@ -66,20 +67,6 @@ FACTOR_MIN = 0.5
 FACTOR_MAX = 1.5
 _STEP = timedelta(minutes=10)
 _HOUR = timedelta(hours=1)
-
-
-def clear_sky(when: datetime, lat: float, lon: float) -> float:
-    """The global radiation of a cloudless sky at a moment, W/m², after
-    Haurwitz: from the sun's height alone, which is all a sorting needs."""
-    sine = math.sin(math.radians(sun_position(when, lat, lon).elevation))
-    if sine <= 0:
-        return 0.0
-    return 1098.0 * sine * math.exp(-0.059 / sine)
-
-
-def clear_sky_hour(start: datetime, lat: float, lon: float) -> float:
-    """The same as the mean of the hour that starts at `start`."""
-    return sum(clear_sky(start + _STEP * step + _STEP / 2, lat, lon) for step in range(6)) / 6
 
 
 def sky_of(ghi: float | None, start: datetime, lat: float, lon: float) -> str | None:

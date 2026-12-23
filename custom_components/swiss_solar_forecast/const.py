@@ -7,6 +7,7 @@ from pathlib import Path
 DOMAIN = "swiss_solar_forecast"
 
 ATTRIBUTION = "Source: MeteoSwiss (Open Data, CC BY 4.0)"
+ATTRIBUTION_SECOND_MODEL = f"{ATTRIBUTION}; DWD ICON-EU via Open-Meteo.com (CC BY 4.0)"
 
 # The integration's own version, shown on the service card. Read from the
 # manifest so that a release never needs to touch two places.
@@ -42,6 +43,7 @@ CONF_HORIZON = "terrain_horizon"  # whether the terrain horizon (swisstopo eleva
 CONF_YIELD_SENSOR = "yield_sensor"  # entity id of the plant's energy meter, for the self-calibration; empty = none
 CONF_SNOW = "snow"  # whether snow on the modules is modelled from precipitation and temperature
 CONF_STATION = "station_correction"  # whether the radiation a nearby station measures corrects the next hours
+CONF_SECOND_MODEL = "second_model"  # whether ICON-EU, read from Open-Meteo, is mixed into the MeteoSwiss forecast
 CONF_PLANE_LABEL = "label"  # short name of the plane, e.g. "SW 230°" or the user's text
 CONF_KWP = "kwp"  # installed DC peak power of the plane, kWp
 CONF_AZIMUTH = "azimuth"  # compass bearing the modules face, degrees: 0 north, 90 east, 180 south, 270 west

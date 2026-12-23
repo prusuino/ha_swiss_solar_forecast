@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from custom_components.swiss_solar_forecast import nowcast
 from custom_components.swiss_solar_forecast.nowcast import Correction
+from custom_components.swiss_solar_forecast.solar import clear_sky, clear_sky_hour, low_sun
 
 LAT, LON = 46.9480, 7.4474  # Bern
 HOUR = timedelta(hours=1)
@@ -28,6 +29,10 @@ class Place:
 def _flat_km(lat: float, lon: float, other_lat: float, other_lon: float) -> float:
     """Distance on a flat map with 100 km to the degree: enough to order stations."""
     return (((other_lat - lat) * 100.0) ** 2 + ((other_lon - lon) * 100.0) ** 2) ** 0.5
+
+
+def _clear(start: datetime) -> float:
+    return clear_sky_hour(start, LAT, LON)
 
 
 def _measured(share: float, newest: datetime = NOON + STEP, count: int = 6) -> list[tuple[datetime, float]]:
@@ -124,7 +129,7 @@ def test_the_correction_on_the_forecast_rows() -> None:
     found = Correction(ratio=0.5, measured=400.0, expected=800.0, measured_at=NOON + STEP, trust=1.0)
     rows = [(NOON + index * HOUR, 800.0, 300.0, 20.0, 2.0) for index in range(-1, 6)]
     rows.append((NOON + 6 * HOUR, None, None, 18.0, 1.0))
-    out = nowcast.corrected(rows, found, NOW)
+    out = nowcast.corrected(rows, found, NOW, _clear)
     assert len(out) == len(rows)
     assert out[0] is rows[0] and out[1] is rows[1]  # the hours that are over
     running = out[2]
@@ -134,8 +139,60 @@ def test_the_correction_on_the_forecast_rows() -> None:
     assert out[5] is rows[5] and out[7] is rows[7]  # out of reach, and an hour without radiation
     # deep under cloud the diffuse light cannot exceed what arrives at all
     deep = Correction(ratio=0.3, measured=240.0, expected=800.0, measured_at=NOON + STEP, trust=1.0)
-    grey = nowcast.corrected([(NOON + HOUR, 800.0, 600.0, 20.0, 2.0)], deep, NOW)[0]
+    grey = nowcast.corrected([(NOON + HOUR, 800.0, 600.0, 20.0, 2.0)], deep, NOW, _clear)[0]
     assert grey[2] == grey[1] < 600.0
     # no correction, or one grown old, changes nothing
-    assert nowcast.corrected(rows, None, NOW) is rows
-    assert nowcast.corrected(rows, found, NOW + 2 * HOUR) is rows
+    assert nowcast.corrected(rows, None, NOW, _clear) is rows
+    assert nowcast.corrected(rows, found, NOW + 2 * HOUR, _clear) is rows
+
+
+WINTER_NOON = datetime(2026, 12, 21, 11, 0, tzinfo=UTC)
+WINTER_NOW = WINTER_NOON + timedelta(minutes=14)
+
+
+def _winter_sky(share: float) -> list[tuple[datetime, float]]:
+    """A station under a sky that lets `share` of a cloudless sky's radiation through."""
+    ends = [WINTER_NOON + STEP - index * STEP for index in range(6)]
+    return [(end, share * clear_sky(end - STEP / 2, LAT, LON)) for end in ends]
+
+
+def test_the_season_of_low_sun() -> None:
+    assert low_sun(WINTER_NOON, LAT) == 1.0 and low_sun(NOON, LAT) == 0.0
+    spring = [low_sun(datetime(2026, month, 15, 12, tzinfo=UTC), LAT) for month in range(1, 7)]
+    assert spring == sorted(spring, reverse=True) and 0.3 < spring[2] < 0.7
+    assert low_sun(datetime(2026, 6, 21, 12, tzinfo=UTC), -LAT) == 1.0  # the other half of the world
+
+
+def test_in_winter_the_measured_sky_is_carried_forward() -> None:
+    sunny = {WINTER_NOON + index * HOUR: 250.0 for index in range(-4, 8)}
+    rows = [(end, ghi, 80.0, 2.0, 1.0) for end, ghi in sorted(sunny.items())]
+    found = nowcast.correction(_winter_sky(0.2), sunny, WINTER_NOW, LAT, LON, 6.0)
+    assert found.season == 1.0 and abs(found.sky - 0.2) < 0.01 and found.comparable
+    out = {row[0] - HOUR: row for row in nowcast.corrected(rows, found, WINTER_NOW, _clear)}
+    for index in range(3):
+        start = WINTER_NOON + index * HOUR
+        weight = found.sky_weight(start)
+        assert abs(out[start][1] - ((1 - weight) * 250.0 + weight * found.sky * _clear(start))) < 1e-9
+        assert out[start][2] <= out[start][1]
+    weights = [found.sky_weight(WINTER_NOON + index * HOUR) for index in range(8)]
+    assert weights == sorted(weights, reverse=True) and 0.7 < weights[0] < 0.9 and 0 < weights[5] < 0.15 and weights[6:] == [0.0, 0.0]
+    # a station farther away counts less
+    assert nowcast.correction(_winter_sky(0.2), sunny, WINTER_NOW, LAT, LON, 20.0).sky_weight(WINTER_NOON) < weights[0]
+
+
+def test_a_sun_the_forecast_did_not_see() -> None:
+    grey = {WINTER_NOON + index * HOUR: 30.0 for index in range(-4, 8)}  # too little for a ratio
+    found = nowcast.correction(_winter_sky(0.9), grey, WINTER_NOW, LAT, LON, 0.0)
+    assert not found.comparable and found.ratio == 1.0 and found.reach(WINTER_NOON) == 0.0
+    out = nowcast.corrected([(WINTER_NOON + HOUR, 30.0, 30.0, 2.0, 1.0)], found, WINTER_NOW, _clear)[0]
+    assert out[1] > 150.0 and out[2] == 30.0  # the light that was added is direct
+    # a cloud's edge is no hour, and a sun too low says nothing about the sky
+    assert nowcast.correction(_winter_sky(2.0), grey, WINTER_NOW, LAT, LON, 0.0).sky == nowcast.SKY_MAX
+
+
+def test_between_the_seasons_both_ways_count() -> None:
+    half = Correction(ratio=0.5, measured=200.0, expected=400.0, measured_at=NOON, trust=1.0, sky=0.8, season=0.5)
+    only_ratio = 400.0 * half.factor(NOON)
+    weight = half.sky_weight(NOON)
+    only_sky = (1 - weight) * 400.0 + weight * 0.8 * 600.0
+    assert abs(half.radiation(NOON, 400.0, 600.0) - (only_ratio + only_sky) / 2) < 1e-9

@@ -8,6 +8,17 @@ way. So the ratio of the two corrects the forecast's radiation for the
 current hour and, fading out, for the next three. Beyond that the model
 run knows better than the last hour's sky.
 
+That ratio is the right measure in summer, when clouds come and go. In
+winter it is not: fog that lies over the station while the forecast shows
+a thin sun, or a sun that broke through where the forecast is grey, stays
+for hours, whatever the forecast has for them. So in the season of low sun
+the sky itself is carried forward: the share of a cloudless sky's
+radiation the station received takes the place of a part of the forecast,
+much of it in the next hour and less with every hour, for six hours. In
+between the seasons the two ways slide into each other. The weights come
+from setting the forecast of the MeteoSwiss model against six measurement
+stations of the plateau over fifteen months.
+
 The correction is cautious:
 
 * It needs a station close by and at a similar height; the farther the
@@ -25,7 +36,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .solar import sun_position
+from .solar import clear_sky, low_sun, sun_position
 
 WINDOW = timedelta(minutes=60)  # the measurements compared with the forecast
 MAX_AGE = timedelta(minutes=40)  # of the newest measurement when the ratio is formed
@@ -40,6 +51,10 @@ MAX_DISTANCE_KM = 25.0  # a station farther away is under another sky
 TRUST_DISTANCE_KM = 30.0  # the ratio's weight falls to nothing at this distance
 MAX_HEIGHT_DIFFERENCE_M = 300.0  # above or below the fog while the plant is not
 CANDIDATES = 4  # the nearest stations tried for radiation
+SKY_REACH_HOURS = 6.0  # the measured sky is carried forward this far in the season of low sun
+SKY_FADE_HOURS = 2.5  # over this lead its weight falls to a third
+SKY_MIN_CLEAR = 60.0  # W/m² a cloudless sky gives in the window: below it the share of it says nothing
+SKY_MAX = 1.15  # of the cloudless sky's radiation: more is a cloud's edge, not an hour
 _STEP = timedelta(minutes=10)
 _HOUR = timedelta(hours=1)
 _HALF = timedelta(minutes=30)
@@ -54,14 +69,41 @@ class Correction:
     expected: float  # W/m², the forecast's mean over the same ten-minute steps
     measured_at: datetime  # end of the newest ten minutes
     trust: float  # 0…1, from the station's distance
+    comparable: bool = True  # whether the forecast had enough light for the ratio to say something
+    sky: float | None = None  # measured share of a cloudless sky's radiation, limited
+    season: float = 0.0  # 0…1: how much of the correction carries the measured sky forward, the rest is the ratio's
 
     def fresh(self, now: datetime) -> bool:
         return now - self.measured_at <= FRESH
 
     def reach(self, start: datetime) -> float:
         """How far the hour that starts at `start` lies within the correction's reach: 1 at the measurement, fading to 0."""
-        lead = (start + _HALF - self.measured_at).total_seconds() / 3600.0
-        return max(0.0, 1.0 - max(0.0, lead) / REACH_HOURS)
+        if not self.comparable:
+            return 0.0
+        return max(0.0, 1.0 - self._lead(start) / REACH_HOURS)
+
+    def _lead(self, start: datetime) -> float:
+        """Hours from the measurement to the middle of the hour that starts at `start`."""
+        return max(0.0, (start + _HALF - self.measured_at).total_seconds() / 3600.0)
+
+    def sky_weight(self, start: datetime) -> float:
+        """How much of the hour that starts at `start` is taken from the
+        measured sky, where it is carried forward. Fog lies over a wide
+        area: the distance counts half of what it does for the ratio."""
+        lead = self._lead(start)
+        if self.sky is None or lead >= SKY_REACH_HOURS:
+            return 0.0
+        return math.exp(-lead / SKY_FADE_HOURS) * (1.0 + self.trust) / 2.0
+
+    def radiation(self, start: datetime, ghi: float, clear: float) -> float:
+        """The corrected radiation of the hour that starts at `start`: `ghi`
+        W/m² are forecast for it, `clear` W/m² a cloudless sky would give."""
+        by_ratio = ghi * self.factor(start)
+        if self.sky is None or self.season <= 0:
+            return by_ratio
+        weight = self.sky_weight(start)
+        by_sky = (1.0 - weight) * ghi + weight * self.sky * clear
+        return (1.0 - self.season) * by_ratio + self.season * by_sky
 
     def weight(self, start: datetime) -> float:
         """How much of the ratio applies to the hour that starts at `start`."""
@@ -124,36 +166,52 @@ def correction(
     if now - newest > MAX_AGE or sun_position(newest, lat, lon).elevation < MIN_ELEVATION:
         return None
     pairs = []
+    cloudless = []
     for end, value in known:
         if end <= newest - WINDOW:
             continue
         expected = expected_at(forecast, end, lat, lon)
         if expected is not None:
             pairs.append((max(0.0, value), expected))
+            cloudless.append(clear_sky(end - _STEP / 2, lat, lon))
     if len(pairs) < MIN_VALUES:
         return None
+    season = low_sun(newest, lat)
+    clear_mean = sum(cloudless) / len(cloudless)
     measured_mean = sum(value for value, _expected in pairs) / len(pairs)
     expected_mean = sum(expected for _value, expected in pairs) / len(pairs)
     weight = trust(distance_km)
-    if expected_mean < MIN_EXPECTED or weight <= 0:
+    comparable = expected_mean >= MIN_EXPECTED
+    sky = min(SKY_MAX, measured_mean / clear_mean) if season > 0 and clear_mean >= SKY_MIN_CLEAR else None
+    if weight <= 0 or not (comparable or sky is not None):
         return None
-    ratio = min(RATIO_MAX, max(RATIO_MIN, measured_mean / expected_mean))
-    return Correction(ratio=round(ratio, 3), measured=round(measured_mean, 1), expected=round(expected_mean, 1), measured_at=newest, trust=round(weight, 3))
+    ratio = min(RATIO_MAX, max(RATIO_MIN, measured_mean / expected_mean)) if comparable else 1.0
+    return Correction(
+        ratio=round(ratio, 3),
+        measured=round(measured_mean, 1),
+        expected=round(expected_mean, 1),
+        measured_at=newest,
+        trust=round(weight, 3),
+        comparable=comparable,
+        sky=None if sky is None else round(sky, 3),
+        season=round(season, 3),
+    )
 
 
-def corrected(rows: list[tuple], found: Correction | None, now: datetime) -> list[tuple]:
+def corrected(rows: list[tuple], found: Correction | None, now: datetime, clear: Callable[[datetime], float]) -> list[tuple]:
     """The forecast rows (hour end, global, diffuse, …) with the correction
     on the hours not yet over. What is added or taken is direct light: the
-    diffuse share stays, limited to the new global radiation."""
+    diffuse share stays, limited to the new global radiation. `clear` tells
+    what a cloudless sky gives in the hour that starts at a moment."""
     if found is None or not found.fresh(now):
         return rows
     out = []
     for row in rows:
         end, ghi, dhi = row[0], row[1], row[2]
-        factor = found.factor(end - _HOUR)
-        if ghi is None or end <= now or factor == 1.0:
+        start = end - _HOUR
+        if ghi is None or end <= now or (found.factor(start) == 1.0 and found.sky_weight(start) == 0.0):
             out.append(row)
             continue
-        new = ghi * factor
+        new = found.radiation(start, ghi, clear(start))
         out.append((end, new, None if dhi is None else min(dhi, new), *row[3:]))
     return out

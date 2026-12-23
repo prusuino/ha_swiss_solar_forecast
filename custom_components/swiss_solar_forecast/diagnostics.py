@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 from .calibration import BINS_BY
 from .const import CONF_ADDRESS, CONF_POINT_ID, CONF_POINT_LAT, CONF_POINT_LON, CONF_POINT_NAME, CONF_YIELD_SENSOR, USER_AGENT
 from .coordinator import SolarForecastCoordinator
+from .second_model import NAME
 
 _REDACT = (CONF_POINT_LAT, CONF_POINT_LON, CONF_POINT_NAME, CONF_POINT_ID, CONF_ADDRESS)
 
@@ -119,6 +120,9 @@ def _station(coordinator: SolarForecastCoordinator | None) -> dict[str, Any] | N
             "forecast_w_m2": found.expected,
             "measured_at": found.measured_at.isoformat(),
             "trust": found.trust,
+            "comparable": found.comparable,
+            "clear_sky_share": found.sky,
+            "low_sun_season": found.season,
         },
         # what the weather model was found to get wrong by the kind of sky: [measured, forecast, hours] per sky
         "sky": None
@@ -148,6 +152,13 @@ def _station(coordinator: SolarForecastCoordinator | None) -> dict[str, Any] | N
     }
 
 
+def _second_model(coordinator: SolarForecastCoordinator | None) -> dict[str, Any] | None:
+    if coordinator is None:
+        return None
+    read = coordinator.second_model_read
+    return {"enabled": coordinator.use_second_model, "name": NAME, "read": read.isoformat() if read else None}
+
+
 def _finished_hours(coordinator: SolarForecastCoordinator | None) -> dict[str, Any] | None:
     if coordinator is None:
         return None
@@ -170,6 +181,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "accuracy": _accuracy(coordinator),
         "snow": _snow(coordinator),
         "station_correction": _station(coordinator),
+        "second_model": _second_model(coordinator),
         "finished_hours": _finished_hours(coordinator),
         "planes": [{"label": p.label, "has_roof": p.has_roof, **asdict(p.plane)} for p in coordinator.planes] if coordinator else None,
         "forecast": {

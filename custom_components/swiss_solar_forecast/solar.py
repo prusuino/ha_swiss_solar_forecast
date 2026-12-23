@@ -27,6 +27,10 @@ from datetime import UTC, datetime, timedelta
 from .const import ALBEDO, FAIMAN_U0, FAIMAN_U1, INCIDENCE_AR, SOLAR_CONSTANT, TEMPERATURE_COEFFICIENT, WIND_AT_MODULES, WIND_DEFAULT
 
 
+_NOON_WINTER = 25.0  # degrees of the sun at noon: the season of low sun, in full
+_NOON_SUMMER = 55.0  # and from here on nothing of it
+
+
 @dataclass(frozen=True)
 class Plane:
     """One module plane: what the user configures."""
@@ -90,6 +94,28 @@ def sun_position(when: datetime, lat: float, lon: float) -> SunPosition:
         bearing = math.degrees(math.acos(cos_az))
         azimuth = bearing if hour_angle <= 0 else 360.0 - bearing
     return SunPosition(elevation=elevation, azimuth=azimuth % 360.0)
+
+
+def clear_sky(when: datetime, lat: float, lon: float) -> float:
+    """The global radiation of a cloudless sky at a moment, W/m², after
+    Haurwitz: from the sun's height alone, which is all a sorting needs."""
+    sine = math.sin(math.radians(sun_position(when, lat, lon).elevation))
+    if sine <= 0:
+        return 0.0
+    return 1098.0 * sine * math.exp(-0.059 / sine)
+
+
+def clear_sky_hour(start: datetime, lat: float, lon: float) -> float:
+    """The same as the mean of the hour that starts at `start`."""
+    return sum(clear_sky(start + timedelta(minutes=10 * step + 5), lat, lon) for step in range(6)) / 6
+
+
+def low_sun(when: datetime, lat: float) -> float:
+    """How far the season is one of low sun: 1 while the sun stands below
+    25° at noon (the fog season of the plateau), 0 from 55° on, sliding in
+    between."""
+    noon = 90.0 - abs(lat - math.degrees(math.asin(math.sin(math.radians(23.45)) * math.sin(2 * math.pi * (when.timetuple().tm_yday - 81) / 365.25))))
+    return max(0.0, min(1.0, (_NOON_SUMMER - noon) / (_NOON_SUMMER - _NOON_WINTER)))
 
 
 def beam_fraction(start: datetime, lat: float, lon: float, horizon: Callable[[float], float] | None) -> float:

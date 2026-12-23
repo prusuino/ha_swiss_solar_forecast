@@ -41,6 +41,7 @@ from .const import (
     CONF_ROOF_IRRADIATION,
     CONF_ROOF_MONTHLY,
     CONF_SNOW,
+    CONF_SECOND_MODEL,
     CONF_STATION,
     CONF_TILT,
     CONF_YIELD_SENSOR,
@@ -508,6 +509,7 @@ class SwissSolarForecastOptionsFlow(OptionsFlow):
             CONF_HORIZON: bool(entry.options.get(CONF_HORIZON, True)),
             CONF_SNOW: bool(entry.options.get(CONF_SNOW, True)),
             CONF_STATION: bool(entry.options.get(CONF_STATION, True)),
+            CONF_SECOND_MODEL: bool(entry.options.get(CONF_SECOND_MODEL, False)),
             CONF_YIELD_SENSOR: entry.options.get(CONF_YIELD_SENSOR),
         }
         if user_input is not None:
@@ -516,6 +518,7 @@ class SwissSolarForecastOptionsFlow(OptionsFlow):
                 CONF_HORIZON: bool(user_input.get(CONF_HORIZON, True)),
                 CONF_SNOW: bool(user_input.get(CONF_SNOW, True)),
                 CONF_STATION: bool(user_input.get(CONF_STATION, True)),
+                CONF_SECOND_MODEL: bool(user_input.get(CONF_SECOND_MODEL, False)),
                 CONF_YIELD_SENSOR: str(user_input.get(CONF_YIELD_SENSOR) or "") or None,
             }
             owner = meter_owner(self.hass, shown[CONF_YIELD_SENSOR] or "", entry.entry_id)
@@ -533,6 +536,7 @@ class SwissSolarForecastOptionsFlow(OptionsFlow):
                 vol.Required(CONF_HORIZON, default=shown[CONF_HORIZON]): selector.BooleanSelector(),
                 vol.Required(CONF_SNOW, default=shown[CONF_SNOW]): selector.BooleanSelector(),
                 vol.Required(CONF_STATION, default=shown[CONF_STATION]): selector.BooleanSelector(),
+                vol.Required(CONF_SECOND_MODEL, default=shown[CONF_SECOND_MODEL]): selector.BooleanSelector(),
                 vol.Optional(CONF_YIELD_SENSOR, description={"suggested_value": shown[CONF_YIELD_SENSOR]}): _meter_selector(),
             }
         )
