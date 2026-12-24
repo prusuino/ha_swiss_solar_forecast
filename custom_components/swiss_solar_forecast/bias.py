@@ -40,6 +40,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from .nowcast import REACH_HOURS, Correction
 from .solar import clear_sky, clear_sky_hour, sun_position
@@ -152,7 +153,7 @@ class SkyBias:
     def learned(self, sky: str | None) -> bool:
         """Whether a kind of sky has the hours behind it that its factor needs."""
         entry = self.sums.get(sky or "")
-        return bool(entry) and entry[1] > 0 and entry[2] >= MIN_HOURS
+        return entry is not None and entry[1] > 0 and entry[2] >= MIN_HOURS
 
     def factor(self, sky: str | None) -> float:
         """The factor on the forecast radiation under a kind of sky: its
@@ -194,7 +195,7 @@ class SkyBias:
 
     # ---------------------------------------------------------- persistence
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "at": [round(self.lat, 3), round(self.lon, 3)],
             "sums": {sky: [round(v, 3) for v in values] for sky, values in self.sums.items()},
@@ -224,7 +225,7 @@ class SkyBias:
             return cls(lat=lat, lon=lon)
 
 
-def corrected(rows: list[tuple], learned: SkyBias | None, found: Correction | None, now: datetime, trust: float) -> list[tuple]:
+def corrected(rows: list[tuple[Any, ...]], learned: SkyBias | None, found: Correction | None, now: datetime, trust: float) -> list[tuple[Any, ...]]:
     """The forecast rows (hour end, global, diffuse, …) with the learned
     factor of each hour's sky on the hours not yet over. `trust` is what
     the station counts at its distance. Where the short-term correction
@@ -241,7 +242,7 @@ def corrected(rows: list[tuple], learned: SkyBias | None, found: Correction | No
             out.append(row)
             continue
         start = end - _HOUR
-        share = trust * (1.0 - (found.reach(start) if near else 0.0))
+        share = trust * (1.0 - (found.reach(start) if near and found is not None else 0.0))
         factor = 1.0 + (learned.factor_at(start, ghi) - 1.0) * share
         if factor == 1.0:
             out.append(row)

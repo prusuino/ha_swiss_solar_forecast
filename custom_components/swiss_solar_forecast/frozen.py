@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 KEEP = timedelta(hours=48)
 _HOUR = timedelta(hours=1)
@@ -64,7 +65,7 @@ class Frozen:
 
     # ---------------------------------------------------------- persistence
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {"fingerprint": self.fingerprint, "hours": self.hours, "measured": self.measured}
 
     @classmethod

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import aiohttp
 
@@ -76,12 +77,13 @@ def _strip_html(text: str) -> str:
     return "".join(out)
 
 
-async def _get_json(session: aiohttp.ClientSession, url: str, params: dict[str, str]) -> dict:
+async def _get_json(session: aiohttp.ClientSession, url: str, params: dict[str, str]) -> dict[str, Any]:
     try:
         async with session.get(url, params=params, headers=_HEADERS, timeout=_TIMEOUT) as resp:
             if resp.status != 200:
                 raise SonnendachError(f"HTTP {resp.status} from the geo API")
-            return await resp.json(content_type=None)
+            answer: dict[str, Any] = await resp.json(content_type=None)
+            return answer
     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
         raise SonnendachError(f"{type(err).__name__} from the geo API") from err
 
@@ -104,7 +106,7 @@ async def async_geocode(session: aiohttp.ClientSession, text: str, limit: int = 
     return out
 
 
-def _roof_from_attributes(attrs: dict, roof_id: int) -> Roof | None:
+def _roof_from_attributes(attrs: dict[str, Any], roof_id: int) -> Roof | None:
     try:
         area = float(attrs["flaeche"])
         months = [int(m) for m in attrs.get("monate", [])]

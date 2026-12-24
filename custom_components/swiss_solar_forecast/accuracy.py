@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 PENDING_KEEP = timedelta(hours=48)
 DAYS_KEEP = 40
@@ -163,7 +164,7 @@ class Accuracy:
 
     # ---------------------------------------------------------- persistence
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "fingerprint": self.fingerprint,
             "pending": self.pending,

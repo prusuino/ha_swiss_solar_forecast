@@ -44,10 +44,13 @@ added since. What the station measures while the sun stands there is left
 out of the correction and of what the weather model is judged by."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from calendar import monthrange
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -164,7 +167,7 @@ def storage_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}"
 
 
-def _kept_station(data: object) -> dict:
+def _kept_station(data: object) -> dict[str, Any]:
     """The station chosen earlier, when what was kept makes sense (an empty `abbr`: none in reach)."""
     if not isinstance(data, dict):
         return {}
@@ -184,7 +187,7 @@ def _kept_station(data: object) -> dict:
         return {}
 
 
-def _with_record(kept: dict, station: str, lat: float, lon: float, parts: list[RecordPart], before: date) -> tuple[SkyView, int, bool]:
+def _with_record(kept: dict[str, Any], station: str, lat: float, lon: float, parts: list[RecordPart], before: date) -> tuple[SkyView, int, bool]:
     """A station's view with the days of some pieces of its record taken
     in: the view, the days taken, and whether the pieces reached back to
     the last day the view had. Runs in the executor: the record of a year
@@ -201,7 +204,7 @@ def _with_record(kept: dict, station: str, lat: float, lon: float, parts: list[R
     return view, taken, reached
 
 
-def _bins_under_shade(kept: dict, station: str, lat: float, lon: float, now: datetime) -> set[str]:
+def _bins_under_shade(kept: dict[str, Any], station: str, lat: float, lon: float, now: datetime) -> set[str]:
     """The parts of the sky (as the calibration keeps them) of the hours of
     the last weeks whose correction could come from values the station
     measured in the shade. Runs in the executor: thousands of places of
@@ -230,7 +233,7 @@ class PlaneConfig:
     plane: Plane
     roof_irradiation: float = 0.0  # kWh/m²/a on the plane, from the cadastre
     roof_monthly: dict[int, float] = field(default_factory=dict)  # month -> percent of the year
-    raw: dict = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict)
 
     @property
     def has_roof(self) -> bool:
@@ -243,14 +246,14 @@ class PlaneConfig:
         return None if kwh is None else kwh * 1000.0
 
 
-def _f(value, default: float) -> float:
+def _f(value: Any, default: float) -> float:
     try:
         return float(value)
     except (TypeError, ValueError):
         return default
 
 
-def plane_from_dict(raw: dict) -> Plane:
+def plane_from_dict(raw: dict[str, Any]) -> Plane:
     return Plane(
         kwp=_f(raw.get(CONF_KWP), 0.0),
         azimuth=_f(raw.get(CONF_AZIMUTH), DEFAULT_AZIMUTH),
@@ -380,7 +383,7 @@ class ForecastSnapshot:
     last_bytes: int = 0
 
 
-def stretched(kept: list[tuple[datetime, float | None]], timestamps) -> list[tuple[datetime, float | None]]:
+def stretched(kept: list[tuple[datetime, float | None]], timestamps: Iterable[datetime]) -> list[tuple[datetime, float | None]]:
     """A series kept from an earlier run ends a few hours before the new run
     does: the hours it lacks repeat the same hour of the day before."""
     values = dict(kept)
@@ -465,12 +468,12 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self.snow: SnowState | None = None
         self.use_station = bool(entry.options.get(CONF_STATION, True))
         try:
-            self.height: float | None = float(entry.data.get(CONF_POINT_HEIGHT))
-        except (TypeError, ValueError):
+            self.height: float | None = float(entry.data[CONF_POINT_HEIGHT])
+        except (KeyError, TypeError, ValueError):
             self.height = None
         self.frozen = Frozen()
-        self._station: dict = {}  # the measurement station chosen for this place
-        self._station_task = None
+        self._station: dict[str, Any] = {}  # the measurement station chosen for this place
+        self._station_task: asyncio.Task[None] | None = None
         self._station_retry_at: datetime | None = None
         self._correction: nowcast.Correction | None = None
         self.use_second_model = bool(entry.options.get(CONF_SECOND_MODEL, False))
@@ -481,10 +484,10 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self.sky_view: SkyView | None = None  # the part of the sky the station's sensor sees the sun in, from its record
         self._record_retry_at: datetime | None = None
         self._horizon: Horizon | None = None
-        self._horizon_task = None
+        self._horizon_task: asyncio.Task[None] | None = None
         self._horizon_retry_at: datetime | None = None
         self._horizon_failures = 0
-        self._store: Store[dict] = Store(hass, STORE_VERSION, storage_key(entry.entry_id))
+        self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, storage_key(entry.entry_id))
 
     @property
     def series_runs(self) -> dict[str, datetime]:
@@ -523,7 +526,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             # the meter was taken away: what was learned with it goes too
             self._store.async_delay_save(self._kept, _SAVE_DELAY)
 
-    def _kept(self) -> dict:
+    def _kept(self) -> dict[str, Any]:
         return {
             "horizon": self._horizon.as_dict() if self._horizon else None,
             "calibration": self.calibration.as_dict() if self.calibration else None,
@@ -583,7 +586,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
     # -------------------------------------------------------------- station
 
     @property
-    def station(self) -> dict:
+    def station(self) -> dict[str, Any]:
         """The measurement station whose radiation corrects the hours just ahead (empty when none is in reach)."""
         return self._station if self._station.get("abbr") else {}
 
@@ -665,7 +668,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         cost[0] += 1
         stations, nbytes = await async_fetch_stations(session)
         cost[1] += nbytes
-        chosen: dict = {"abbr": "", "name": "", "distance_km": 0.0, "height": None}
+        chosen: dict[str, Any] = {"abbr": "", "name": "", "distance_km": 0.0, "height": None}
         values: list[tuple[datetime, float]] | None = None
         failed: OgdError | None = None
         for km, station in nowcast.candidates(stations, self.lat, self.lon, self.height, distance_km):
@@ -759,7 +762,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             except OgdError as err:
                 taken = 0
                 _LOGGER.debug("Station record not read, next try in %s: %s", _RECORD_RETRY, err)
-            view = self.sky_view
+            view = self.sky_view if self.sky_view is not None else view
             # nothing new yet, or no answer: asked again later, not with every wake
             self._record_retry_at = None if view.covered >= yesterday else now + _RECORD_RETRY
             if taken:
@@ -868,8 +871,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
 
     def typical_day_wh(self, day: date) -> float | None:
         """The plant's long-term expectation of a day: the planes' sum, for the planes with a cadastre roof."""
-        values = [p.typical_day_wh(day) for p in self.planes if p.has_roof]
-        values = [v for v in values if v is not None]
+        values = [v for p in self.planes if p.has_roof and (v := p.typical_day_wh(day)) is not None]
         return sum(values) if values else None
 
     async def _async_update_data(self) -> ForecastSnapshot:
@@ -921,7 +923,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         temp = dict(self._series.get(PARAM_TEMPERATURE, []))
         wind = dict(self._series.get(PARAM_WIND, []))  # km/h
         precipitation = dict(self._series.get(PARAM_PRECIPITATION, []))
-        rows = [(ts, value, dhi.get(ts), temp.get(ts), None if wind.get(ts) is None else wind[ts] / 3.6) for ts, value in sorted(ghi.items())]
+        rows = [(ts, value, dhi.get(ts), temp.get(ts), None if (blows := wind.get(ts)) is None else blows / 3.6) for ts, value in sorted(ghi.items())]
         sky = self.sky
         snap.sky = {}
         if sky is not None:
@@ -941,7 +943,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         snap.snow_known = snow is not None and bool(precipitation)
         if snow is not None:
             # snow on the ground first: it brightens what the steep planes receive
-            weather = [(ts - _HOUR, precipitation.get(ts), temp.get(ts), value, []) for ts, value in sorted(ghi.items()) if value is not None]
+            weather: list[Any] = [(ts - _HOUR, precipitation.get(ts), temp.get(ts), value, []) for ts, value in sorted(ghi.items()) if value is not None]
             snap.ground_snow = snow.ground_track(weather)
             albedo = {start: ALBEDO_SNOW for start, load in snap.ground_snow.items() if load >= GROUND_SNOW_MM}
         per_plane = [forecast_hours(rows, self.lat, self.lon, p.plane, horizon, albedo) for p in self.planes]

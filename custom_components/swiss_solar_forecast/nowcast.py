@@ -35,6 +35,7 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from .solar import clear_sky, low_sun, sun_position
 
@@ -119,7 +120,7 @@ def trust(distance_km: float) -> float:
     return max(0.0, min(1.0, 1.0 - distance_km / TRUST_DISTANCE_KM))
 
 
-def candidates(stations: Iterable, lat: float, lon: float, height: float | None, distance_km: Callable[[float, float, float, float], float]) -> list[tuple[float, object]]:
+def candidates(stations: Iterable[Any], lat: float, lon: float, height: float | None, distance_km: Callable[[float, float, float, float], float]) -> list[tuple[float, Any]]:
     """The stations worth asking for radiation: the nearest ones within
     reach and at a similar height, each with its distance in km.
     `distance_km` measures between two places."""
@@ -198,7 +199,7 @@ def correction(
     )
 
 
-def corrected(rows: list[tuple], found: Correction | None, now: datetime, clear: Callable[[datetime], float]) -> list[tuple]:
+def corrected(rows: list[tuple[Any, ...]], found: Correction | None, now: datetime, clear: Callable[[datetime], float]) -> list[tuple[Any, ...]]:
     """The forecast rows (hour end, global, diffuse, …) with the correction
     on the hours not yet over. What is added or taken is direct light: the
     diffuse share stays, limited to the new global radiation. `clear` tells

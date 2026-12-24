@@ -208,8 +208,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                     "wind": None if h.wind is None else round(h.wind, 1),
                     "snow_cover": round(h.snow_cover, 2),
                     "snow_loss_kw": round(h.snow_loss_kw, 3),
-                    "low_stratus": h.start in snap.stratus,
-                    "sky": snap.sky.get(h.start),
+                    "low_stratus": h.start in snap.stratus if snap else None,
+                    "sky": snap.sky.get(h.start) if snap else None,
                 }
                 for h in (snap.plant.hours if snap else [])
             ],

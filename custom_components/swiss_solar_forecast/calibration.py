@@ -46,6 +46,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from .solar import sun_position
 
@@ -274,7 +275,7 @@ class Calibration:
 
     # ---------------------------------------------------------- persistence
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "fingerprint": self.fingerprint,
             "bins_by": BINS_BY,

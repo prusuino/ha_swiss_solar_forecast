@@ -33,7 +33,7 @@ import csv
 import io
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -171,7 +171,7 @@ async def async_fetch_points(session: aiohttp.ClientSession) -> list[Point]:
     return points
 
 
-def nearest(items, lat: float, lon: float, count: int = 3):
+def nearest(items: Iterable[Any], lat: float, lon: float, count: int = 3) -> list[tuple[float, Any]]:
     """The `count` items closest to a location, with their distance in km."""
     ranked = sorted(((distance_km(lat, lon, i.lat, i.lon), i) for i in items), key=lambda x: x[0])
     return ranked[:count]
@@ -184,7 +184,8 @@ def nearest_radiation_point(points: list[Point], lat: float, lon: float) -> Poin
     usable = [p for p in points if p.point_type == RADIATION_POINT_TYPE]
     if not usable:
         raise OgdError("the forecast point list names no postal-code centre")
-    return nearest(usable, lat, lon, 1)[0][1]
+    closest: Point = nearest(usable, lat, lon, 1)[0][1]
+    return closest
 
 
 @dataclass(frozen=True)
@@ -565,6 +566,7 @@ async def _search_point_block(
     target = order(*point)
     lo, hi = span_lo, span_hi
     found: int | None = None
+    k: tuple[int, int, str] | None
     for off, k in samples:
         if (k[0], k[1]) == point:
             found = off

@@ -47,6 +47,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from .bias import clear_sky
 from .solar import sun_position
@@ -263,7 +264,7 @@ class SkyView:
 
     # ---------------------------------------------------------- persistence
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {
             "station": self.station,
             "at": [round(self.lat, 3), round(self.lon, 3)],

@@ -23,6 +23,7 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from .const import ALBEDO, FAIMAN_U0, FAIMAN_U1, INCIDENCE_AR, SOLAR_CONSTANT, TEMPERATURE_COEFFICIENT, WIND_AT_MODULES, WIND_DEFAULT
 
@@ -281,7 +282,7 @@ class HourForecast:
 
 
 def forecast_hours(
-    rows: list[tuple],
+    rows: list[tuple[Any, ...]],
     lat: float,
     lon: float,
     plane: Plane,

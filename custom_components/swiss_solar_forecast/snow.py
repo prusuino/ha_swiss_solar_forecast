@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 SNOW_BELOW = 0.5  # °C: at and below, all precipitation falls as snow
 RAIN_ABOVE = 2.0  # °C: at and above, all of it is rain
@@ -175,11 +176,11 @@ class SnowState:
 
     # ---------------------------------------------------------------- store
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {"time": self.time, "ground": self.ground, "planes": self.planes, "history": self.history}
 
     @classmethod
-    def from_dict(cls, data: dict | None, planes: int) -> SnowState:
+    def from_dict(cls, data: dict[str, Any] | None, planes: int) -> SnowState:
         """What was kept, when it fits the number of planes; otherwise no snow."""
         fresh = cls(planes=[[0.0, 0.0] for _ in range(planes)])
         if not isinstance(data, dict):

@@ -8,6 +8,7 @@ was."""
 from __future__ import annotations
 
 from calendar import monthrange
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -138,7 +139,7 @@ def _curve(series: Series, day: date) -> list[dict[str, Any]]:
     ]
 
 
-def _value(key: str, series: Series, typical_wh, day0, day1, day2, now: datetime) -> Any:
+def _value(key: str, series: Series, typical_wh: Callable[[date], float | None], day0: date, day1: date, day2: date, now: datetime) -> Any:
     """The figure of a key for a series (the plant's or a plane's)."""
     if key == "energy_today":
         return _kwh(series.day_energy_wh(day0))
@@ -221,7 +222,7 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
     def available(self) -> bool:
         return super().available and self.coordinator.data is not None and bool(self.coordinator.data.plant.hours)
 
-    def _days(self):
+    def _days(self) -> tuple[date, date, date]:
         today = dt_util.now().date()
         return today, today + timedelta(days=1), today + timedelta(days=2)
 
@@ -288,8 +289,9 @@ class PlantSensor(_Base):
         if self._key == "forecast_vs_typical":
             # like against like: only the planes with a cadastre roof have an expectation
             typical = self.coordinator.typical_day_wh(day0)
-            today = [series.day_energy_wh(day0) for p, series in zip(self.coordinator.planes, snap.planes) if p.has_roof]
-            today = [t for t in today if t is not None]
+            today = [
+                wh for p, series in zip(self.coordinator.planes, snap.planes) if p.has_roof and (wh := series.day_energy_wh(day0)) is not None
+            ]
             return round(sum(today) / typical * 100) if typical and today else None
         return _value(self._key, snap.plant, self.coordinator.typical_day_wh, day0, day1, day2, dt_util.utcnow())
 
@@ -320,15 +322,15 @@ class PlantSensor(_Base):
             return {"forecast": _curve(snap.plant, self._days()[_CURVE_DAY[self._key]])}
         if self._key == "best_hours_today":
             day0, day1, _day2 = self._days()
-            found = snap.plant.best_window(day0, _BEST_HOURS)
+            best = snap.plant.best_window(day0, _BEST_HOURS)
             total = snap.plant.day_energy_wh(day0)
             tomorrow = snap.plant.best_window(day1, _BEST_HOURS)
             starts = {length: snap.plant.best_window(day0, length) for length in _BEST_LENGTHS}
             return {
-                "end": (found[0] + timedelta(hours=_BEST_HOURS)).isoformat() if found else None,
-                "energy": _kwh(found[1]) if found else None,
+                "end": (best[0] + timedelta(hours=_BEST_HOURS)).isoformat() if best else None,
+                "energy": _kwh(best[1]) if best else None,
                 # what these hours hold of the whole day, in percent
-                "share_of_day": round(found[1] / total * 100) if found and total else None,
+                "share_of_day": round(best[1] / total * 100) if best and total else None,
                 # the same for a run of another length: hours in a row -> their start
                 "start_by_hours": {str(length): window[0].isoformat() for length, window in starts.items() if window},
                 "tomorrow": tomorrow[0].isoformat() if tomorrow else None,
@@ -351,14 +353,14 @@ class PlantSensor(_Base):
             day0 = self._days()[0]
             learned = calibration.factors()
             today = {}
-            for hour in snap.raw_plant.hours:
-                local = dt_util.as_local(hour.start)
-                if local.date() != day0 or (hour.ghi or 0) <= 0:
+            for lit_hour in snap.raw_plant.hours:
+                local = dt_util.as_local(lit_hour.start)
+                if local.date() != day0 or (lit_hour.ghi or 0) <= 0:
                     continue
-                if hour.start in snap.stratus:
+                if lit_hour.start in snap.stratus:
                     if calibration.stratus_learned:
                         today[local.strftime("%H:%M")] = round(calibration.stratus_factor, 3)
-                elif (key := calibration.bin_of(hour.start)) in learned:
+                elif (key := calibration.bin_of(lit_hour.start)) in learned:
                     today[local.strftime("%H:%M")] = learned[key]
             return {
                 # today's hours whose part of the sky has evidence of its own (the others take the overall factor),

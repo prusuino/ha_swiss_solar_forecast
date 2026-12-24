@@ -24,6 +24,7 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import aiohttp
 
@@ -126,7 +127,7 @@ class Horizon:
         """Whether this horizon was read for that place (to about a metre)."""
         return abs(self.lat - lat) < 1e-5 and abs(self.lon - lon) < 1e-5
 
-    def as_dict(self) -> dict:
+    def as_dict(self) -> dict[str, Any]:
         return {"lat": self.lat, "lon": self.lon, "site_height": self.site_height, "elevations": list(self.elevations), "fetched": self.fetched}
 
     @classmethod
@@ -142,7 +143,7 @@ class Horizon:
             return None
 
 
-def _chunks(items: list, size: int) -> list[list]:
+def _chunks(items: list[Any], size: int) -> list[list[Any]]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 

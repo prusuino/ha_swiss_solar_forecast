@@ -12,11 +12,15 @@ import logging
 import re
 from typing import Any, NamedTuple
 
-import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from .const import (
     CONF_ADDRESS,
@@ -99,7 +103,7 @@ class Choice(NamedTuple):
     value: str
     label: str
     roof: Roof | None  # the cadastre's roof, None for a plane entered by hand
-    index: int | None  # the position of this plane in the plant, None for a new one
+    index: int | None  # type: ignore[assignment]  # the position of this plane in the plant, None for a new one
 
 
 def meter_owner(hass: HomeAssistant, meter: str, own_entry_id: str | None = None) -> str | None:
@@ -241,7 +245,7 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
         """The address of the entry being reconfigured, for as long as the
         marker stays where it is (to about ten metres). A marker moved
         elsewhere has no address until one is searched for."""
-        if self._entry is None:
+        if self._entry is None or self._lat is None or self._lon is None:
             return ""
         data = self._entry.data
         try:
@@ -250,17 +254,23 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
             return ""
         return "" if moved else str(data.get(CONF_ADDRESS) or "")
 
+    def _place(self) -> tuple[float, float]:
+        """The coordinates; every step that asks comes after the location form."""
+        assert self._lat is not None and self._lon is not None
+        return self._lat, self._lon
+
     def _use_address(self, address: Address) -> None:
         self._address = address.label
         self._lat, self._lon = address.lat, address.lon
 
     async def _async_load_roofs(self, prefix: str) -> ConfigFlowResult:
         try:
-            self._roofs = await async_roofs_at(async_get_clientsession(self.hass), self._lat, self._lon)
+            self._roofs = await async_roofs_at(async_get_clientsession(self.hass), *self._place())
         except SonnendachError as err:
             _LOGGER.debug("Roof lookup failed, manual planes: %s", err)
             self._roofs = []
-        return await getattr(self, f"async_step_{prefix}roofs")()
+        shown: ConfigFlowResult = await getattr(self, f"async_step_{prefix}roofs")()
+        return shown
 
     async def _async_address_form(self, step_id: str, user_input: dict[str, Any] | None, prefix: str) -> ConfigFlowResult:
         if user_input is not None:
@@ -317,7 +327,8 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
                 current = self._current_planes()
                 self._queue = [(c.roof, current[c.index] if c.index is not None else None) for c in picked]
                 self._planes = []
-                return await getattr(self, f"async_step_{prefix}plane")()
+                shown: ConfigFlowResult = await getattr(self, f"async_step_{prefix}plane")()
+                return shown
         options = [selector.SelectOptionDict(value=c.value, label=c.label) for c in choices]
         default = [c.value for c in choices if c.index is not None] or [choices[0].value]
         schema = vol.Schema(
@@ -357,7 +368,8 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
             # a plane the plant already has keeps what the form does not ask for
             self._planes.append({**(existing or {}), CONF_PLANE_LABEL: label, **values, **_roof_values(roof)})
             if len(self._planes) < len(self._queue):
-                return await getattr(self, f"async_step_{step_id}")()
+                shown: ConfigFlowResult = await getattr(self, f"async_step_{step_id}")()
+                return shown
             return await self._async_finish()
         placeholders = {
             "index": str(len(self._planes) + 1),
@@ -373,7 +385,7 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
         """The forecast point with radiation nearest to the place, then the entry."""
         try:
             points = await async_fetch_points(async_get_clientsession(self.hass))
-            point = nearest_radiation_point(points, self._lat, self._lon)
+            point = nearest_radiation_point(points, *self._place())
         except OgdError as err:
             _LOGGER.debug("Point list not readable: %s", err)
             return self.async_abort(reason="cannot_connect")
