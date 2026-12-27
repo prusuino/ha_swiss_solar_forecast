@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-12-27
 
 - **New: ask your voice assistant about the sun.** "When does the sun shine most on the roof tomorrow?", "Should I run the washing machine today or tomorrow?" If your assistant uses a language model with access to Assist, it can now read the forecast of your plant: energy, peak and the best stretch of hours in the length you ask for. Expose a sensor of the plant to the assistant; it needs Home Assistant 2026.10 or newer.
 - **Fixed: an address search without a match could not be emptied again.** Home Assistant leaves an emptied field out of the answer, and the dialog put the old text back.
