@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: with the second weather model switched on and debug logging enabled, a timeout wrote the coordinates of the place into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.
+
 ## 1.3.0 — 2026-12-27
 
 - **New: ask your voice assistant about the sun.** "When does the sun shine most on the roof tomorrow?", "Should I run the washing machine today or tomorrow?" If your assistant uses a language model with access to Assist, it can now read the forecast of your plant: energy, peak and the best stretch of hours in the length you ask for. Expose a sensor of the plant to the assistant; it needs Home Assistant 2026.10 or newer.

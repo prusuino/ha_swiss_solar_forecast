@@ -78,6 +78,17 @@ def parse(body: bytes) -> Radiation:
     return out
 
 
+def describe_error(err: BaseException) -> str:
+    """What went wrong with a request, in a few words. Not str(err): aiohttp
+    writes the address of the request into some of its messages, and that
+    holds the place, which has no business in a log."""
+    if isinstance(err, aiohttp.ClientResponseError):
+        return f"HTTP {err.status} {err.message or ''}".rstrip()
+    if isinstance(err, TimeoutError):
+        return "timeout"
+    return str(err) or type(err).__name__
+
+
 async def async_fetch(session: aiohttp.ClientSession, lat: float, lon: float) -> tuple[Radiation, int]:
     """The radiation the second model has for a place, and the bytes it took."""
     params = {
@@ -95,7 +106,7 @@ async def async_fetch(session: aiohttp.ClientSession, lat: float, lon: float) ->
                 raise SecondModelError(f"HTTP {resp.status}")
             body = await resp.read()
     except (aiohttp.ClientError, TimeoutError) as err:
-        raise SecondModelError(str(err) or type(err).__name__) from err
+        raise SecondModelError(describe_error(err)) from err
     if len(body) > _LIMIT:
         raise SecondModelError("answer too large")
     return parse(body), len(body)
