@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **New: ask your voice assistant about the sun.** "When does the sun shine most on the roof tomorrow?", "Should I run the washing machine today or tomorrow?" If your assistant uses a language model with access to Assist, it can now read the forecast of your plant: energy, peak and the best stretch of hours in the length you ask for. Expose a sensor of the plant to the assistant; it needs Home Assistant 2026.10 or newer.
+- **Fixed: an address search without a match could not be emptied again.** Home Assistant leaves an emptied field out of the answer, and the dialog put the old text back.
+
 ## 1.2.1 — 2026-12-24
 
 - **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: entities, ids, attributes and settings are as before.

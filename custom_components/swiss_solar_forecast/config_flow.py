@@ -210,7 +210,9 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
         if with_name:
             fields[vol.Required(CONF_PLANT_NAME, default=self._name)] = selector.TextSelector()
         fields[vol.Required(CONF_LOCATION, default={"latitude": lat, "longitude": lon})] = selector.LocationSelector()
-        fields[vol.Optional(CONF_SEARCH, default=self._search)] = selector.TextSelector()
+        # A suggestion, not a default: Home Assistant leaves an emptied field out
+        # of the answer, and a default would bring the old text back.
+        fields[vol.Optional(CONF_SEARCH, description={"suggested_value": self._search})] = selector.TextSelector()
         if with_name:
             fields[vol.Required(CONF_PLANT_INVERTER_KW, default=self._plant_inverter_kw)] = _inverter_selector()
             # optional, and worth asking for at once: with the meter the forecast corrects itself

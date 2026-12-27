@@ -27,6 +27,7 @@ A Home Assistant custom integration that forecasts the output of your PV plant f
 - **Snow and low stratus**: snow on the modules is taken out of the forecast; hours under low stratus are shown and learned on their own
 - **Sensors that automations can use**: energy today and tomorrow, power now, today's peak and the start of the best three hours
 - **Energy dashboard**: the forecast appears as *solar production forecast*, for one roof or several
+- **Ask your voice assistant**: with a language model behind it, it tells when the sun shines most on your roof ([how it works](https://github.com/prusuino/ha_swiss_solar_forecast#voice-assistant))
 
 ![Example dashboard of a demo plant with the energy and power sensors, the two roof planes, the hourly forecast of today and the daily forecast of the next days](docs/dashboard.png)
 
@@ -204,6 +205,20 @@ They need no setting. The integration compares what the yield meter counted on e
 ## Damping by hand
 
 Without a yield meter: compare `…_energy_today` with the daily energy of your inverter over a couple of weeks with mixed weather. If the forecast runs 10 % high, set the damping factor to 0.9; if one plane is partly shaded in the morning, a lower factor on that plane is the remedy.
+
+## Voice assistant
+
+If your voice assistant uses a language model (one of Home Assistant's conversation integrations for cloud or local models, with **Assist** selected under *Control Home Assistant*), it can read the forecast of your plant by itself, from Home Assistant 2026.10 on. **One step first:** expose a sensor of the plant, for example *Energy today*, under **Settings → Voice assistants → Expose**. Ask for example:
+
+- "When does the sun shine most on the roof tomorrow?"
+- "Should I run the washing machine today or tomorrow?"
+- "How much solar power is still to come today?"
+
+It gets the energy of today, tomorrow and the day after, what is still to come today, the peak, the best stretch of hours in the length you ask for, and on request every hour. With a yield meter it also gets the range the day will most likely end in, and with a roof from the cadastre the comparison with a typical day. Good to know:
+
+- **Only for a plant you have exposed.** Without that the tool is not there. What you ask, and the answers, go to the model you have chosen.
+- **Only reading.** The tool uses the forecast that is there anyway; nothing is requested, and nothing is switched on or off.
+- **Not without a language model.** Home Assistant's built-in assistant only understands fixed sentences and does not use this.
 
 ## Automations
 

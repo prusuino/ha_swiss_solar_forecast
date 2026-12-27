@@ -175,6 +175,16 @@ async def test_address_without_match_shows_error(hass: HomeAssistant, enable_cus
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"search": "no_match"}
+    # the emptied field is left out of the answer: now the marker counts, not the old search
+    with (
+        patch("custom_components.swiss_solar_forecast.config_flow.async_geocode", return_value=[]) as geocode,
+        patch("custom_components.swiss_solar_forecast.config_flow.async_roofs_at", return_value=[]),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": "Solar", "location": {"latitude": 47.0, "longitude": 8.0}}
+        )
+    assert geocode.call_count == 0
+    assert (result.get("errors") or {}).get("search") is None
 
 
 PLANES = [
