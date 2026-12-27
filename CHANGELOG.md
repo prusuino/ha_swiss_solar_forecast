@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 — 2026-12-27
 
 - **Fixed: with the second weather model switched on and debug logging enabled, a timeout wrote the coordinates of the place into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.
 
