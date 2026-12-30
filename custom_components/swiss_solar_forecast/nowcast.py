@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -75,6 +75,12 @@ class Correction:
     comparable: bool = True  # whether the forecast had enough light for the ratio to say something
     sky: float | None = None  # measured share of a cloudless sky's radiation, limited
     season: float = 0.0  # 0…1: how much of the correction carries the measured sky forward, the rest is the ratio's
+    sky_trust: float | None = None  # 0…1, where the sky was seen from closer by than the ratio (the plant itself)
+    sky_at: datetime | None = None  # and when, where that was not at `measured_at`
+
+    def with_sky(self, sky: float, seen_at: datetime, season: float) -> Correction:
+        """The same correction with the sky as it was seen over the place itself."""
+        return replace(self, sky=round(sky, 3), season=season, sky_trust=1.0, sky_at=seen_at)
 
     def fresh(self, now: datetime) -> bool:
         return now - self.measured_at <= FRESH
@@ -83,20 +89,22 @@ class Correction:
         """How far the hour that starts at `start` lies within the correction's reach: 1 at the measurement, fading to 0."""
         if not self.comparable:
             return 0.0
-        return max(0.0, 1.0 - self._lead(start) / REACH_HOURS)
+        return max(0.0, 1.0 - self._lead(start, self.measured_at) / REACH_HOURS)
 
-    def _lead(self, start: datetime) -> float:
+    @staticmethod
+    def _lead(start: datetime, seen_at: datetime) -> float:
         """Hours from the measurement to the middle of the hour that starts at `start`."""
-        return max(0.0, (start + _HALF - self.measured_at).total_seconds() / 3600.0)
+        return max(0.0, (start + _HALF - seen_at).total_seconds() / 3600.0)
 
     def sky_weight(self, start: datetime) -> float:
         """How much of the hour that starts at `start` is taken from the
         measured sky, where it is carried forward. Fog lies over a wide
         area: the distance counts half of what it does for the ratio."""
-        lead = self._lead(start)
+        lead = self._lead(start, self.sky_at or self.measured_at)
         if self.sky is None or lead >= SKY_REACH_HOURS:
             return 0.0
-        return math.exp(-lead / SKY_FADE_HOURS) * (1.0 + self.trust) / 2.0
+        trusted = self.trust if self.sky_trust is None else self.sky_trust
+        return math.exp(-lead / SKY_FADE_HOURS) * (1.0 + trusted) / 2.0
 
     def sees_sun(self, start: datetime) -> bool:
         """Whether the station stood in the sun and that settles the hour

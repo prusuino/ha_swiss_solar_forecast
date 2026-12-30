@@ -201,6 +201,14 @@
       "snow_cover": {
         "name": "Neve sui moduli"
       },
+      "confidence_tomorrow": {
+        "name": "Affidabilità della previsione domani",
+        "state": {
+          "high": "Alta",
+          "medium": "Media",
+          "low": "Bassa"
+        }
+      },
       "low_stratus_today": {
         "name": "Nebbia alta oggi"
       },

@@ -22,6 +22,7 @@ A Home Assistant custom integration that forecasts the output of your PV plant f
 - **The MeteoSwiss forecast, on your roof**: global and diffuse radiation projected on every module plane, hour by hour for nine days
 - **Mountains and valley sides count**: while the sun stands behind a ridge, only the diffuse light is counted
 - **Follows the sky of the last hour**: the nearest measurement station corrects the hours ahead, without a meter and without a setting
+- **Your plant as its own weather station**: with a yield meter it tells the sky over your roof, and the next hours follow it
 - **Made for foggy winters**: in the season of low sun the measured sky is carried forward for hours, and on request a second weather model is mixed in
 - **Learns from your own meter**: one factor per part of the sky, so trees, neighbouring buildings and soiling end up in the forecast
 - **Snow and low stratus**: snow on the modules is taken out of the forecast; hours under low stratus are shown and learned on their own
@@ -47,10 +48,11 @@ One device per plant, with these sensors for the plant (the planes' sum):
 
 | Entity | Description |
 |---|---|
-| `sensor.swiss_solar_forecast_<id>_energy_today` | Expected energy of the local day, kWh. Attributes: `forecast`, today's hours as a list (see [The forecast as a curve](#the-forecast-as-a-curve)), the hourly power for nine days, the daily energy per day, whether the diffuse share came from the forecast, whether the terrain horizon, the self-calibration, the station correction and the correction by the kind of sky are at work, the second weather model while it is mixed in, and how many of today's hours count with what the yield meter measured. |
+| `sensor.swiss_solar_forecast_<id>_energy_today` | Expected energy of the local day, kWh. Attributes: `forecast`, today's hours as a list (see [The forecast as a curve](#the-forecast-as-a-curve)), the hourly power for nine days, the daily energy per day, whether the diffuse share came from the forecast, whether the terrain horizon, the self-calibration, the station correction and the correction by the kind of sky are at work, the second weather model while it is mixed in, the sky over the plant as its own meter tells it (`own_sky`, percent of a cloudless sky's radiation, see [The plant as its own weather station](#the-plant-as-its-own-weather-station)), and how many of today's hours count with what the yield meter measured. |
 | `…_energy_tomorrow`, `…_energy_day_after_tomorrow` | The next two days (the day after tomorrow is disabled by default). Attribute `forecast`: the hours of that day as a list. |
 | `…_energy_today_low`, `…_energy_tomorrow_low` | With a yield meter, from the 14th full day on: the cautious figure in kWh, for automations that must not count on the sun. About nine in ten of the past days delivered at least that much of what was forecast (see [The cautious figure](#the-cautious-figure)). Attributes: the factor on the forecast and the days it was learned from. |
 | `…_energy_today_high`, `…_energy_tomorrow_high` | The same at the other end: about nine in ten of the past days stayed below it (disabled by default). |
+| `…_confidence_tomorrow` | Only with the [second weather model](#a-second-weather-model): *high*, *medium* or *low*, by how far the two models are apart on tomorrow (*unknown* while one of them is missing). Attributes: the distance in percent of a cloudless day's radiation, and the same word for today and the day after tomorrow. |
 | `…_energy_remaining_today` | What is still to come today, from now: the current hour pro rata, the later hours whole. |
 | `…_power_now`, `…_power_next_hour` | The forecast AC power of the current and the next hour, W. |
 | `…_peak_power_today`, `…_peak_time_today` | Today's highest hourly power and the middle of that hour. |
@@ -104,6 +106,8 @@ In summer the weather models agree with each other and with the sky. In winter, 
 
 The comparison used the archived runs of the MeteoSwiss model ICON-CH2, not the local forecast this integration reads, because the local forecast is not archived; how much your plant gains can differ. The shares were chosen with the same data.
 
+With two models there is also a word on how far to trust the forecast: the sensor `…_confidence_tomorrow`. When the models agree on the day, the confidence is *high*; when their radiation is apart by 16 % of a cloudless day or more, it is *low*. On 1206 days of the same stations, from two winters, the forecast missed by more than a fifth of a cloudless day on 19 % of the days with high, 27 % with medium and 33 % with low confidence. So *high* is no promise: sometimes both models are wrong together.
+
 **It is off until you switch it on**, because these data do not come from a federal service. They are read from [Open-Meteo.com](https://open-meteo.com/), whose free service is for **non-commercial use** and needs no key. One small request every three hours carries the coordinates of the plant, rounded to two decimals (about a kilometre). When Open-Meteo does not answer, the last answer serves for twelve hours, after that the MeteoSwiss forecast stands alone. ICON-EU reaches five days ahead; the days after that come from MeteoSwiss. Snow, the cloud layers and temperature always do. Switching the option on or off starts the factors by the kind of sky anew; what the self-calibration learned stays.
 
 ## Terrain horizon
@@ -135,6 +139,26 @@ Good to know:
 - The calibration learns *everything* that keeps the yield away from the model: shading, soiling — and also a plant that is throttled (battery full, export limit). If your plant is regularly curtailed, the factors learn the curtailment.
 - Seasons shift the shadows. The fading memory follows them with a delay of a week or two.
 - With the calibration on, leave the damping factors of the planes alone: a change starts the learning anew.
+
+## The plant as its own weather station
+
+A measurement station sees the sky some kilometres away. With a yield meter and a self-calibration that has learned at least 24 hours, the plant tells the sky over its own roof: every ten minutes the meter is read, and what it counted in the last hour is turned back into the light that must have fallen on the modules. The result, the share of a cloudless sky's radiation, is carried forward over the next hours, with less weight every hour. When a station is in reach too, the mean of both counts.
+
+This works in the season of low sun, fully from November to January and fading out towards the end of April, when fog stays for hours; in summer clouds come and go too fast for it. Measured on a real plant on the plateau, 7 km from its station, on 344 daylight hours in November and December (100 % = every hour exactly right):
+
+| Forecast of the next hour | Accuracy |
+|---|---|
+| weather models of the day before | 41 % |
+| with the station | 71 % |
+| with the plant itself | 75 % |
+| with both | 76 % |
+
+Three hours ahead little of the gain is left. It is one plant and one winter; yours can differ.
+
+- The meter has to move at least three times an hour. One that reports once an hour tells no sky.
+- Nothing is told while the inverter is at its limit, with snow on the modules, with a very low sun and while the sun does not reach the modules.
+- A plant that is throttled (battery full, export limit) looks like a dark sky, and the next hours are then forecast too low.
+- The self-calibration does not learn from this correction, so a wrong factor cannot confirm itself.
 
 ## Snow on the modules
 
@@ -169,7 +193,7 @@ The MeteoSwiss local forecast gives the cloud cover in layers. An hour counts as
 - no more than 0.1 mm of precipitation falls, and
 - at least three quarters of the hour's light are diffuse. With the second weather model switched on, this is the light of both models together.
 
-In the season of low sun the station nearby has a say too: when it stands in the sun, the running hour and, with a station close by, the next one do not count as low stratus.
+In the season of low sun the station nearby has a say too: when it stands in the sun, the running hour and, with a station close by, the next one do not count as low stratus. So does the [plant itself](#the-plant-as-its-own-weather-station).
 
 The sensor `…_low_stratus_today` shows how many of today's daylight hours lie under it and, as attributes, which hours these are, when the stratus is expected to open and how many such hours tomorrow has.
 

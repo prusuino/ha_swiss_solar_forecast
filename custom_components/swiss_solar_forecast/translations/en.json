@@ -201,6 +201,14 @@
       "snow_cover": {
         "name": "Snow on the modules"
       },
+      "confidence_tomorrow": {
+        "name": "Forecast confidence tomorrow",
+        "state": {
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low"
+        }
+      },
       "low_stratus_today": {
         "name": "Low stratus today"
       },

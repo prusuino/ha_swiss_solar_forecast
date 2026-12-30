@@ -201,6 +201,14 @@
       "snow_cover": {
         "name": "Schnee auf den Modulen"
       },
+      "confidence_tomorrow": {
+        "name": "Sicherheit der Prognose morgen",
+        "state": {
+          "high": "Hoch",
+          "medium": "Mittel",
+          "low": "Tief"
+        }
+      },
       "low_stratus_today": {
         "name": "Hochnebel heute"
       },

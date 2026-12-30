@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New: your own plant tells the sky.** Until now a measurement station some kilometres away told what the sky does right now. With a yield meter the plant tells it itself: what the meter counted in the last hour is turned back into the light that fell on the modules, and in the season of low sun that sky is carried forward over the next hours, together with what the station sees. It also works where no station is in reach. On a real plant on the plateau, 7 km from its station, the forecast of the next hour in November and December rose from 71 to 76 % accuracy; the farther the station, the more there is to gain. Nothing to set: it starts once the self-calibration has learned 24 hours. New attribute on *Energy today*: `own_sky`.
+- **New sensor with the second weather model: *Forecast confidence tomorrow*** (high, medium, low). It tells whether the two weather models agree on the day. Over two winters the forecast was far off on 19 % of the days with high confidence, on 27 % with medium and on 33 % with low.
 - **Fixed: hours were taken for low stratus although the sun was forecast or already out.** The cloud layers come from MeteoSwiss alone. With the second weather model switched on, its light now counts as well when it is decided whether an hour lies under the lid. And when the station nearby stands in the sun, the next hour or so is no longer taken for low stratus. With a yield meter such hours were scaled with the factor learned under the grey lid, which made the forecast too low.
 
 ## 1.3.1 — 2026-12-27

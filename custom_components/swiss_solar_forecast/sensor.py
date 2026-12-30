@@ -43,6 +43,8 @@ _META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass | 
     "energy_today_high": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, False, None),
     "energy_tomorrow_low": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, True, None),
     "energy_tomorrow_high": (SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR, None, False, None),
+    # whether the two weather models agree on tomorrow (only with the second model)
+    "confidence_tomorrow": (SensorDeviceClass.ENUM, None, None, True, None),
     "power_now": (SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, True, None),
     "power_next_hour": (SensorDeviceClass.POWER, UnitOfPower.WATT, SensorStateClass.MEASUREMENT, True, None),
     "peak_power_today": (SensorDeviceClass.POWER, UnitOfPower.WATT, None, True, None),
@@ -84,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry
         "snow_cover": coordinator.use_snow,
         "terrain_horizon": coordinator.use_horizon,
         "station_correction": coordinator.use_station,
+        "confidence_tomorrow": coordinator.use_second_model,
         "calibration_factor": coordinator.calibration is not None,
         "accuracy_7_days": coordinator.accuracy is not None,
         "accuracy_30_days": coordinator.accuracy is not None,
@@ -189,6 +192,8 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
             self._attr_device_class = device_class
         if unit is not None:
             self._attr_native_unit_of_measurement = unit
+        if device_class is SensorDeviceClass.ENUM:
+            self._attr_options = ["high", "medium", "low"]
         if state_class is not None:
             self._attr_state_class = state_class
         if category is not None:
@@ -286,6 +291,8 @@ class PlantSensor(_Base):
             return round(hour.snow_cover * 100) if hour and snap.snow_known else None
         if self._key == "low_stratus_today":
             return len(fog.day_hours(snap.stratus, _daylight(snap), day0, dt_util.as_local)) if snap.stratus_known else None
+        if self._key == "confidence_tomorrow":
+            return second_model.confidence(snap.apart.get(day1))
         if self._key == "forecast_vs_typical":
             # like against like: only the planes with a cadastre roof have an expectation
             typical = self.coordinator.typical_day_wh(day0)
@@ -313,6 +320,9 @@ class PlantSensor(_Base):
                 # today's hours that are over and count with what the yield meter counted in them
                 "measured_hours": sum(1 for start in snap.plant.measured if dt_util.as_local(start).date() == day0),
                 "station_correction": self.coordinator.correction is not None,
+                # the sky over the plant as its own meter tells it, in percent of a cloudless sky's radiation; it
+                # corrects the hours just ahead in the season of low sun
+                "own_sky": None if (own := self.coordinator.own_sky) is None or own.sky is None else round(own.sky * 100),
                 # whether a factor learned for a kind of sky is at work on the hours further ahead
                 "sky_correction": self.coordinator.sky is not None and self.coordinator.sky.in_force and self.coordinator.station_trust > 0,
                 # whether the second weather model is mixed in
@@ -421,6 +431,14 @@ class PlantSensor(_Base):
                 # what the energy still to come is multiplied with, and the days this was learned from
                 "factor": round(spread[0] if self._key.endswith("_low") else spread[1], 3),
                 "days": spread[2],
+            }
+        if self._key == "confidence_tomorrow":
+            day0, day1, day2 = self._days()
+            return {
+                # how far the two weather models are apart, in percent of a cloudless day's radiation
+                "models_apart": None if (distance := snap.apart.get(day1)) is None else round(distance * 100),
+                "today": second_model.confidence(snap.apart.get(day0)),
+                "day_after_tomorrow": second_model.confidence(snap.apart.get(day2)),
             }
         if self._key == "low_stratus_today":
             if not snap.stratus_known:

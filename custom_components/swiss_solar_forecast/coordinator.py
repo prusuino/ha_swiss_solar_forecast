@@ -60,7 +60,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import bias, fog, nowcast, second_model
+from . import bias, fog, nowcast, ownsky, second_model
 from .accuracy import Accuracy
 from .bias import SkyBias
 from .calibration import Calibration, energy_wh, sun_bin
@@ -123,7 +123,7 @@ from .ogd import (
 )
 from .skyview import SkyView
 from .snow import COVER_SHOWN, GROUND_SNOW_MM, SnowState
-from .solar import HourForecast, Plane, forecast_hours, clear_sky_hour, plane_power_kw, sun_position
+from .solar import HourForecast, Plane, forecast_hours, clear_sky_hour, low_sun, plane_power_kw, sun_position
 from .sonnendach import typical_day_kwh
 
 _LOGGER = logging.getLogger(__name__)
@@ -373,6 +373,7 @@ class ForecastSnapshot:
     ground_snow: dict[datetime, float] = field(default_factory=dict)  # hour start -> mm of water on the ground
     stratus_known: bool = False  # whether the cloud layers are there to tell low stratus from
     stratus: frozenset[datetime] = frozenset()  # the starts of the daylight hours the forecast sees under low stratus
+    apart: dict[date, float] = field(default_factory=dict)  # local day -> how far the two weather models are apart (with a second model only)
     sky: dict[datetime, str] = field(default_factory=dict)  # hour start -> the kind of sky the forecast expects (with a station only)
     # traffic since local midnight
     traffic_day: datetime | None = None
@@ -476,6 +477,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._station_task: asyncio.Task[None] | None = None
         self._station_retry_at: datetime | None = None
         self._correction: nowcast.Correction | None = None
+        self._readings = ownsky.Readings()  # the yield meter every ten minutes
+        self._own_sky: nowcast.Correction | None = None  # the sky over the plant, told from its meter
         self.use_second_model = bool(entry.options.get(CONF_SECOND_MODEL, False))
         self._second: second_model.Radiation = {}  # the second model's radiation, by hour end
         self._second_read: datetime | None = None  # when it was read
@@ -600,6 +603,17 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         """The correction in force: the station's last hour against the forecast of the same time."""
         found = self._correction
         return found if found is not None and found.fresh(dt_util.utcnow()) else None
+
+    @property
+    def own_sky(self) -> nowcast.Correction | None:
+        """The sky over the plant as its own meter tells it (in the season of low sun, with a calibrated meter)."""
+        found = self._own_sky
+        return found if found is not None and found.fresh(dt_util.utcnow()) else None
+
+    @property
+    def sky_now(self) -> nowcast.Correction | None:
+        """The correction the forecast is computed with: what the station and the plant see, together."""
+        return ownsky.together((self.correction, self.own_sky))
 
     def _station_due(self, now: datetime) -> bool:
         """Whether the station is to be chosen (again): never done, the place moved, or long ago."""
@@ -823,7 +837,61 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         """Read the yield meter at every full hour (when one is set); returns the stop function."""
         if self.calibration is None:
             return lambda: None
-        return async_track_time_change(self.hass, self._async_meter_tick, minute=0, second=5)
+        ticks = [
+            async_track_time_change(self.hass, self._async_meter_tick, minute=0, second=5),
+            async_track_time_change(self.hass, self._async_meter_sample, minute=list(range(0, 60, ownsky.SAMPLE_MINUTES)), second=5),
+        ]
+
+        def stop() -> None:
+            for tick in ticks:
+                tick()
+
+        return stop
+
+    def _meter_wh(self) -> float | None:
+        """What the yield meter shows, in Wh."""
+        state = self.hass.states.get(self.yield_sensor)
+        return energy_wh(state.state, state.attributes.get("unit_of_measurement")) if state is not None else None
+
+    @callback
+    def _async_meter_sample(self, now: datetime) -> None:
+        """The meter every ten minutes: what the sky over the plant is told from."""
+        self._readings.add(dt_util.as_utc(now), self._meter_wh())
+
+    def _read_own_sky(self, now: datetime) -> bool:
+        """Tell the sky over the plant from its meter; returns whether the forecast has to be computed again."""
+        before, self._own_sky = self._own_sky, self._tell_own_sky(now)
+        if self._own_sky is None and before is not None and before.fresh(now):
+            self._own_sky = before  # nothing new to go by: the last word stands for a while, as a station's does
+        return self._own_sky != before
+
+    def _tell_own_sky(self, now: datetime) -> nowcast.Correction | None:
+        calibration = self.calibration
+        counted = self._readings.counted()
+        if calibration is None or calibration.samples < ownsky.MIN_SAMPLES or counted is None or now - counted[1] > nowcast.MAX_AGE:
+            return None
+        if low_sun(counted[1], self.lat) <= 0:
+            return None
+        hour = self._snapshot.plant.hour_at(counted[1])
+        if hour is not None and hour.snow_cover > COVER_SHOWN:
+            return None  # modules under snow are dark under any sky
+        air = dict(self._series.get(PARAM_TEMPERATURE, []))
+
+        def hour_start(when: datetime) -> datetime:
+            return when.replace(minute=0, second=0, microsecond=0)
+
+        share = ownsky.clear_share(
+            counted,
+            [p.plane for p in self.planes],
+            self.lat,
+            self.lon,
+            self.horizon.elevation_at if self.horizon is not None else None,
+            self.inverter_kw,
+            lambda when: air.get(hour_start(when) + _HOUR),
+            lambda when: calibration.factor_at(hour_start(when), hour_start(when) in self._snapshot.stratus),
+        )
+        expected = self._radiation()[0].get(hour_start(counted[1] - _HOUR / 2) + _HOUR)
+        return ownsky.correction(share, counted[1], expected, self.lat, self.lon)
 
     @callback
     def _async_meter_tick(self, now: datetime) -> None:
@@ -831,8 +899,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         calibration = self.calibration
         if calibration is None:
             return
-        state = self.hass.states.get(self.yield_sensor)
-        reading = energy_wh(state.state, state.attributes.get("unit_of_measurement")) if state is not None else None
+        reading = self._meter_wh()
         hour_end = dt_util.as_utc(now).replace(minute=0, second=0, microsecond=0)
         start = hour_end - _HOUR
         nominal_wh = self.total_kwp * 1000.0  # an hour at peak power
@@ -877,6 +944,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
     async def _async_update_data(self) -> ForecastSnapshot:
         fetched = self._snapshot.fetched
         second = await self._async_read_second_model()
+        own = self._read_own_sky(dt_util.utcnow())
         try:
             snap = await self._async_fetch()
         except UpdateFailed as err:
@@ -887,8 +955,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             # the station fell silent or the sun went down: back to the forecast as the run has it
             self._correction = None
             self._compute(snap)
-        elif second and snap.fetched == fetched:
-            self._compute(snap)  # no new run, but a new second model
+        elif (own or second) and snap.fetched == fetched:
+            self._compute(snap)  # no new run, but a new second model or another sky over the plant
         self._start_horizon_read()
         self._start_station_read()
         return snap
@@ -924,8 +992,11 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         wind = dict(self._series.get(PARAM_WIND, []))  # km/h
         precipitation = dict(self._series.get(PARAM_PRECIPITATION, []))
         rows = [(ts, value, dhi.get(ts), temp.get(ts), None if (blows := wind.get(ts)) is None else blows / 3.6) for ts, value in sorted(ghi.items())]
+        snap.apart = second_model.apart(self._series.get(PARAM_GLOBAL, []), self._second, self.lat, self.lon, _local_date)
         sky = self.sky
         snap.sky = {}
+        found, seen = self.correction, self.sky_now
+        as_station: list[tuple[Any, ...]] = []
         if sky is not None:
             # the forecast as it came is what the station's hours will be measured against
             if sky.record_forecast([(ts - _HOUR, value) for ts, value in ghi.items()], now):
@@ -933,9 +1004,17 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             snap.sky = {ts - _HOUR: kind for ts, value in ghi.items() if (kind := sky.sky_at(ts - _HOUR, value)) is not None}
             # what the weather model was found to get wrong under each kind of sky corrects the hours
             # beyond the reach of the last hour's measurement
-            rows = bias.corrected(rows, sky, self._correction, now, self.station_trust)
-        # what a station nearby measured in the last hour corrects the hours just ahead
-        rows = nowcast.corrected(rows, self._correction, now, lambda start: clear_sky_hour(start, self.lat, self.lon))
+            rows = bias.corrected(rows, sky, found, now, self.station_trust)
+
+        # what a station nearby measured in the last hour corrects the hours just ahead, and what the plant itself tells of the sky
+        def cloudless(start: datetime) -> float:
+            return clear_sky_hour(start, self.lat, self.lon)
+
+        if seen != found:
+            # The calibration is not to learn from hours its own factor had a hand in: a wrong
+            # factor would confirm itself. It gets the forecast without the plant's own word.
+            as_station = nowcast.corrected(rows, found, now, cloudless)
+        rows = nowcast.corrected(rows, seen, now, cloudless)
         horizon = self.horizon.elevation_at if self.horizon is not None else None
         snow = self.snow
         albedo: dict[datetime, float] | None = None
@@ -946,6 +1025,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             weather: list[Any] = [(ts - _HOUR, precipitation.get(ts), temp.get(ts), value, []) for ts, value in sorted(ghi.items()) if value is not None]
             snap.ground_snow = snow.ground_track(weather)
             albedo = {start: ALBEDO_SNOW for start, load in snap.ground_snow.items() if load >= GROUND_SNOW_MM}
+        covers: dict[datetime, list[float]] = {}
         per_plane = [forecast_hours(rows, self.lat, self.lon, p.plane, horizon, albedo) for p in self.planes]
         if snow is not None and per_plane:
             # then the snow on the modules, which melts and slides with what each plane receives
@@ -955,15 +1035,26 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             covers = snow.advance(weather, [p.plane.tilt for p in self.planes], now)
             per_plane = [[_under_snow(h, p.plane, covers[h.start][number]) for h in hours] for number, (p, hours) in enumerate(zip(self.planes, per_plane))]
             self._store.async_delay_save(self._kept, _SAVE_DELAY)
-        raw_plant = _sum_hours(per_plane, self.inverter_kw, [p.plane.kwp for p in self.planes])
+        peaks = [p.plane.kwp for p in self.planes]
+        raw_plant = _sum_hours(per_plane, self.inverter_kw, peaks)
+        to_learn = raw_plant
+        if as_station:
+            plain = [forecast_hours(as_station, self.lat, self.lon, p.plane, horizon, albedo) for p in self.planes]
+            if covers:
+                plain = [[_under_snow(h, p.plane, covers[h.start][number]) for h in hours] for number, (p, hours) in enumerate(zip(self.planes, plain))]
+            to_learn = _sum_hours(plain, self.inverter_kw, peaks)
         # the hours under low stratus: the cloud layers come from MeteoSwiss, the light that speaks against
         # a lid from the radiation the forecast stands on (both models, where there are two), before any
-        # correction. Where the station sees the sun now, there is none in the hours that takes over.
+        # correction. Where the station or the plant sees the sun now, there is none in the hours that takes over.
         low = dict(self._series.get(PARAM_CLOUD_LOW, []))
         mid = dict(self._series.get(PARAM_CLOUD_MID, []))
         grey = fog.stratus_hours(low, mid, precipitation, ghi, dhi)
-        if (found := self.correction) is not None:
-            grey = {start for start in grey if start + _HOUR <= now or not found.sees_sun(start)}
+
+        def under_lid(told: nowcast.Correction | None) -> set[datetime]:
+            return {start for start in grey if told is None or start + _HOUR <= now or not told.sees_sun(start)}
+
+        learn_grey = under_lid(found)
+        grey = under_lid(seen)
         snap.stratus_known = bool(low) and bool(mid)
         snap.stratus = frozenset(h.start for h in raw_plant if h.start in grey and (h.ghi or 0) > 0)
         calibration = self.calibration
@@ -972,10 +1063,10 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             # Hours with snow on the modules are left out: the snow is no property of the plant.
             # Hours under low stratus are marked: they are learned together, apart from the sky.
             calibration.record_forecast(
-                [(h.start, h.energy_wh) for h in raw_plant],
+                [(h.start, h.energy_wh) for h in to_learn],
                 now,
-                skip={h.start for h in raw_plant if h.snow_cover > COVER_SHOWN},
-                stratus=snap.stratus,
+                skip={h.start for h in to_learn if h.snow_cover > COVER_SHOWN},
+                stratus={h.start for h in to_learn if h.start in learn_grey and (h.ghi or 0) > 0},
             )
             self._store.async_delay_save(self._kept, _SAVE_DELAY)
             factors = {h.start: calibration.factor_at(h.start, h.start in snap.stratus) for h in raw_plant}

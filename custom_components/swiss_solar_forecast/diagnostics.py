@@ -107,7 +107,9 @@ def _station(coordinator: SolarForecastCoordinator | None) -> dict[str, Any] | N
     view = coordinator.sky_view if station else None
     shade = view.profile() if view is not None else {}
     height = station.get("height")
+    own = coordinator.own_sky
     return {
+        "own_sky": None if own is None else {"clear_sky_share": own.sky, "measured_at": own.measured_at.isoformat()},
         "enabled": coordinator.use_station,
         "found": bool(station),
         "distance_km": station.get("distance_km"),

@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import aiohttp
 
 from .const import USER_AGENT
-from .solar import low_sun
+from .solar import clear_sky_hour, low_sun
 
 URL = "https://api.open-meteo.com/v1/forecast"
 MODEL = "icon_eu"
@@ -42,6 +43,12 @@ RETRY = timedelta(minutes=30)
 MAX_AGE = timedelta(hours=12)  # an answer older than this is not mixed in any more
 SHARE_SUMMER = 0.25
 SHARE_WINTER = 0.75
+# How far apart the two models' days may lie, as a share of a cloudless day: up
+# to the first figure they agree, from the second on they do not. On 1206 days
+# of six stations (two winters) the forecast was off by more than a fifth of a
+# cloudless day on 19 % of the days below, on 27 % between and on 33 % above.
+APART_CLOSE = 0.06
+APART_FAR = 0.16
 _PLACE_DIGITS = 2  # of the coordinates sent: about a kilometre
 _LIMIT = 200_000  # bytes: an answer has some ten thousand
 _MAX_RADIATION = 1500.0  # W/m²: more is no hourly mean
@@ -110,6 +117,39 @@ async def async_fetch(session: aiohttp.ClientSession, lat: float, lon: float) ->
     if len(body) > _LIMIT:
         raise SecondModelError("answer too large")
     return parse(body), len(body)
+
+
+def apart(
+    ghi: Iterable[tuple[datetime, float | None]], other: Radiation, lat: float, lon: float, day_of: Callable[[datetime], date]
+) -> dict[date, float]:
+    """How far the two models are apart on each day both have in full: the
+    difference of their radiation as a share of a cloudless day's. `day_of`
+    gives the local day of a moment."""
+    days: dict[date, list[float]] = {}
+    gaps: set[date] = set()
+    if not other:
+        return {}
+    for end, value in ghi:
+        start = end - timedelta(hours=1)
+        clear = clear_sky_hour(start, lat, lon)
+        if clear <= 0:
+            continue
+        day = day_of(start)
+        found = other.get(end)
+        if value is None or found is None:
+            gaps.add(day)
+            continue
+        sums = days.setdefault(day, [0.0, 0.0])
+        sums[0] += value - found[0]
+        sums[1] += clear
+    return {day: abs(sums[0]) / sums[1] for day, sums in days.items() if day not in gaps}
+
+
+def confidence(distance: float | None) -> str | None:
+    """What the distance of the two models says of a day's forecast."""
+    if distance is None:
+        return None
+    return "high" if distance < APART_CLOSE else "medium" if distance < APART_FAR else "low"
 
 
 def share(when: datetime, lat: float) -> float:
