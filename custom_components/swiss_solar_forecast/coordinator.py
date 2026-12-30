@@ -956,10 +956,14 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             per_plane = [[_under_snow(h, p.plane, covers[h.start][number]) for h in hours] for number, (p, hours) in enumerate(zip(self.planes, per_plane))]
             self._store.async_delay_save(self._kept, _SAVE_DELAY)
         raw_plant = _sum_hours(per_plane, self.inverter_kw, [p.plane.kwp for p in self.planes])
-        # the hours under low stratus, told from the forecast as it came (before the station's correction)
+        # the hours under low stratus: the cloud layers come from MeteoSwiss, the light that speaks against
+        # a lid from the radiation the forecast stands on (both models, where there are two), before any
+        # correction. Where the station sees the sun now, there is none in the hours that takes over.
         low = dict(self._series.get(PARAM_CLOUD_LOW, []))
         mid = dict(self._series.get(PARAM_CLOUD_MID, []))
-        grey = fog.stratus_hours(low, mid, precipitation, dict(self._series.get(PARAM_GLOBAL, [])), dict(self._series.get(PARAM_DIFFUSE, [])))
+        grey = fog.stratus_hours(low, mid, precipitation, ghi, dhi)
+        if (found := self.correction) is not None:
+            grey = {start for start in grey if start + _HOUR <= now or not found.sees_sun(start)}
         snap.stratus_known = bool(low) and bool(mid)
         snap.stratus = frozenset(h.start for h in raw_plant if h.start in grey and (h.ghi or 0) > 0)
         calibration = self.calibration

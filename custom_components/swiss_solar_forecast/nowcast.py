@@ -55,6 +55,8 @@ CANDIDATES = 4  # the nearest stations tried for radiation
 SKY_REACH_HOURS = 6.0  # the measured sky is carried forward this far in the season of low sun
 SKY_FADE_HOURS = 2.5  # over this lead its weight falls to a third
 SKY_MIN_CLEAR = 60.0  # W/m² a cloudless sky gives in the window: below it the share of it says nothing
+SKY_SUN = 0.75  # of the cloudless sky's radiation: from here on the station stood in the sun, not under a lid
+SKY_SUN_WEIGHT = 0.5  # of the measured sky in an hour, from which it settles whether the sun is out
 SKY_MAX = 1.15  # of the cloudless sky's radiation: more is a cloud's edge, not an hour
 _STEP = timedelta(minutes=10)
 _HOUR = timedelta(hours=1)
@@ -95,6 +97,11 @@ class Correction:
         if self.sky is None or lead >= SKY_REACH_HOURS:
             return 0.0
         return math.exp(-lead / SKY_FADE_HOURS) * (1.0 + self.trust) / 2.0
+
+    def sees_sun(self, start: datetime) -> bool:
+        """Whether the station stood in the sun and that settles the hour
+        that starts at `start`: it lies close enough, and so does the hour."""
+        return self.sky is not None and self.sky >= SKY_SUN and self.sky_weight(start) >= SKY_SUN_WEIGHT
 
     def radiation(self, start: datetime, ghi: float, clear: float) -> float:
         """The corrected radiation of the hour that starts at `start`: `ghi`

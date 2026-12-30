@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: hours were taken for low stratus although the sun was forecast or already out.** The cloud layers come from MeteoSwiss alone. With the second weather model switched on, its light now counts as well when it is decided whether an hour lies under the lid. And when the station nearby stands in the sun, the next hour or so is no longer taken for low stratus. With a yield meter such hours were scaled with the factor learned under the grey lid, which made the forecast too low.
+
 ## 1.3.1 — 2026-12-27
 
 - **Fixed: with the second weather model switched on and debug logging enabled, a timeout wrote the coordinates of the place into the log.** aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.

@@ -104,7 +104,7 @@ In summer the weather models agree with each other and with the sky. In winter, 
 
 The comparison used the archived runs of the MeteoSwiss model ICON-CH2, not the local forecast this integration reads, because the local forecast is not archived; how much your plant gains can differ. The shares were chosen with the same data.
 
-**It is off until you switch it on**, because these data do not come from a federal service. They are read from [Open-Meteo.com](https://open-meteo.com/), whose free service is for **non-commercial use** and needs no key. One small request every three hours carries the coordinates of the plant, rounded to two decimals (about a kilometre). When Open-Meteo does not answer, the last answer serves for twelve hours, after that the MeteoSwiss forecast stands alone. ICON-EU reaches five days ahead; the days after that come from MeteoSwiss. Snow, low stratus and temperature always do. Switching the option on or off starts the factors by the kind of sky anew; what the self-calibration learned stays.
+**It is off until you switch it on**, because these data do not come from a federal service. They are read from [Open-Meteo.com](https://open-meteo.com/), whose free service is for **non-commercial use** and needs no key. One small request every three hours carries the coordinates of the plant, rounded to two decimals (about a kilometre). When Open-Meteo does not answer, the last answer serves for twelve hours, after that the MeteoSwiss forecast stands alone. ICON-EU reaches five days ahead; the days after that come from MeteoSwiss. Snow, the cloud layers and temperature always do. Switching the option on or off starts the factors by the kind of sky anew; what the self-calibration learned stays.
 
 ## Terrain horizon
 
@@ -167,7 +167,9 @@ The MeteoSwiss local forecast gives the cloud cover in layers. An hour counts as
 - the low clouds cover at least three quarters of the sky,
 - the medium-high clouds cover no more than 30 % of it (a front has clouds at every height),
 - no more than 0.1 mm of precipitation falls, and
-- at least three quarters of the hour's light are diffuse.
+- at least three quarters of the hour's light are diffuse. With the second weather model switched on, this is the light of both models together.
+
+In the season of low sun the station nearby has a say too: when it stands in the sun, the running hour and, with a station close by, the next one do not count as low stratus.
 
 The sensor `…_low_stratus_today` shows how many of today's daylight hours lie under it and, as attributes, which hours these are, when the stratus is expected to open and how many such hours tomorrow has.
 
