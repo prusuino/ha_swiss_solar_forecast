@@ -25,6 +25,7 @@ from .const import (
 from .coordinator import STORE_VERSION, SolarForecastCoordinator, storage_key
 from .issues import async_clear_entry_issues
 from .ogd import OgdError, async_fetch_points, nearest_radiation_point
+from .planes import async_migrate_plane_ids
 
 type SolarForecastConfigEntry = ConfigEntry[SolarForecastCoordinator]
 
@@ -70,6 +71,8 @@ async def _async_leave_point_without_radiation(hass: HomeAssistant, entry: Solar
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry) -> bool:
+    # first of all, before anything that can put the setup off: the planes' ids
+    async_migrate_plane_ids(hass, entry)
     await _async_leave_point_without_radiation(hass, entry)
     coordinator = SolarForecastCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()

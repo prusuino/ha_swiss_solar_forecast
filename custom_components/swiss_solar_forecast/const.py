@@ -44,6 +44,7 @@ CONF_YIELD_SENSOR = "yield_sensor"  # entity id of the plant's energy meter, for
 CONF_SNOW = "snow"  # whether snow on the modules is modelled from precipitation and temperature
 CONF_STATION = "station_correction"  # whether the radiation a nearby station measures corrects the next hours
 CONF_SECOND_MODEL = "second_model"  # whether ICON-EU, read from Open-Meteo, is mixed into the MeteoSwiss forecast
+CONF_PLANE_ID = "plane_id"  # the id of the plane within the plant, given once: its sensors hang on it, not on its place in the list
 CONF_PLANE_LABEL = "label"  # short name of the plane, e.g. "SW 230°" or the user's text
 CONF_KWP = "kwp"  # installed DC peak power of the plane, kWp
 CONF_AZIMUTH = "azimuth"  # compass bearing the modules face, degrees: 0 north, 90 east, 180 south, 270 west

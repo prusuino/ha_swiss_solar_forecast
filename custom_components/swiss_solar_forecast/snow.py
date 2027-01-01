@@ -101,6 +101,27 @@ def step_plane(load: float, cover: float, precipitation: float | None, temperatu
     return load, cover
 
 
+def rearranged(data: Any, kept_keys: Any, keys: list[str]) -> Any:
+    """What was kept of the snow, put in the order of the planes as they
+    stand now. The planes' values are lists by position; `kept_keys` are
+    the ids of the planes they were written for. A plane that is still
+    there keeps its snow, a new one starts without. Kept without ids (up
+    to 1.4.0), or for the same planes: as it is."""
+    if not isinstance(data, dict) or not isinstance(kept_keys, list) or kept_keys == keys:
+        return data
+    planes = data.get("planes")
+    if not isinstance(planes, list) or len(planes) != len(kept_keys):
+        return data
+    was = {key: position for position, key in enumerate(kept_keys)}
+    places = [was.get(key) for key in keys]
+    history: dict[str, list[Any]] = {}
+    stored = data.get("history")
+    for hour, values in (stored.items() if isinstance(stored, dict) else ()):
+        if isinstance(values, list) and len(values) == len(kept_keys) + 1:
+            history[hour] = [values[0], *(0.0 if place is None else values[place + 1] for place in places)]
+    return {**data, "planes": [[0.0, 0.0] if place is None else planes[place] for place in places], "history": history}
+
+
 @dataclass
 class SnowState:
     """The snow as it lay at the end of the last hour that is over, and

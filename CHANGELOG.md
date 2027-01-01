@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 — 2027-01-01
+
+- **Fixed: removing a plane mixed up the sensors of the others.** The sensors of a plane were numbered by the plane's place in the list. When a plane that was not the last one was removed in *Reconfigure*, the planes after it moved into the sensors of the one before, with its history and statistics, and the sensors of the last plane were removed instead. Every plane now has an identity of its own: removing one removes its sensors only, the others keep theirs. Existing sensors keep their entity ids, names, history and statistics; nothing has to be done after the update.
+- Fixed: the snow kept per plane could end up on the wrong plane when one plane was removed and another added in one go.
+
 ## 1.4.0 — 2027-01-01
 
 - **New: your own plant tells the sky.** Until now a measurement station some kilometres away told what the sky does right now. With a yield meter the plant tells it itself: what the meter counted in the last hour is turned back into the light that fell on the modules, and in the season of low sun that sky is carried forward over the next hours, together with what the station sees. It also works where no station is in reach. On a real plant on the plateau, 7 km from its station, the forecast of the next hour in November and December rose from 71 to 76 % accuracy; the farther the station, the more there is to gain. Nothing to set: it starts once the self-calibration has learned 24 hours. New attribute on *Energy today*: `own_sky`.

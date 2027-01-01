@@ -208,7 +208,9 @@ async def test_an_entry_on_a_station_moves_to_a_point_with_radiation(hass: HomeA
         assert (entry.data["point_type"], entry.data["point_id"], entry.data["point_name"], entry.data["point_height"]) == (2, 700000, "Chur", 593.0)
         # the place itself stays, and so does everything else
         assert (entry.data["point_lat"], entry.data["point_lon"]) == (46.8700, 9.5300)
-        assert entry.data["planes"] == PLANES and entry.unique_id == "46.8700,9.5300:our-roof"
+        # (each plane got its id on the way)
+        assert [{k: v for k, v in plane.items() if k != "plane_id"} for plane in entry.data["planes"]] == PLANES
+        assert entry.unique_id == "46.8700,9.5300:our-roof"
         assert entry.runtime_data.point == (700000, 2)
         assert hass.states.get(PREFIX + "energy_today") is not None
         # moved once: a reload asks for no list again

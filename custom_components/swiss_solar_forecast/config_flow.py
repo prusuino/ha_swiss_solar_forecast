@@ -56,6 +56,7 @@ from .const import (
     DOMAIN,
 )
 from .ogd import OgdError, async_fetch_points, nearest_radiation_point
+from .planes import async_migrate_plane_ids, with_plane_ids
 from .sonnendach import Address, Roof, SonnendachError, async_geocode, async_roofs_at
 
 _LOGGER = logging.getLogger(__name__)
@@ -401,7 +402,8 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_ADDRESS: self._address,
             CONF_PLANT_NAME: self._name,
             CONF_PLANT_INVERTER_KW: self._plant_inverter_kw,
-            CONF_PLANES: self._planes,
+            # a plane the plant already has comes with its id, a new one gets its own here
+            CONF_PLANES: with_plane_ids(self._planes)[0],
         }
         # one entry per inverter: the place (to about ten metres) and the plant's name
         unique_id = f"{self._lat:.4f},{self._lon:.4f}:{_slug(self._name)}"
@@ -461,6 +463,8 @@ class SwissSolarForecastConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Another place, or other planes: marker or address, the roofs there, the figures of every plane."""
         self._entry = self._get_reconfigure_entry()
+        # an entry that was not set up since the planes have ids (disabled, say): they get them before one can be removed
+        async_migrate_plane_ids(self.hass, self._entry)
         self._name = self._entry.data.get(CONF_PLANT_NAME) or self._entry.title
         self._plant_inverter_kw = float(self._entry.options.get(CONF_PLANT_INVERTER_KW, self._entry.data.get(CONF_PLANT_INVERTER_KW, 0.0)) or 0.0)
         errors: dict[str, str] = {}

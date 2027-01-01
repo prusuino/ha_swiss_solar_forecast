@@ -7,6 +7,7 @@ measurement station, the self-calibration and how accurate the forecast
 was."""
 from __future__ import annotations
 
+import re
 from calendar import monthrange
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -26,6 +27,7 @@ from .const import ATTRIBUTION, ATTRIBUTION_SECOND_MODEL, DOMAIN
 from .coordinator import ForecastSnapshot, PlaneConfig, Series, SolarForecastCoordinator
 from .device import device_info, entry_suffix
 from .horizon import ATTRIBUTION_TERRAIN
+from .planes import plane_prefix
 from .snow import COVER_SHOWN
 from .sonnendach import ATTRIBUTION_SONNENDACH
 
@@ -109,6 +111,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry
     for known in er.async_entries_for_config_entry(registry, entry.entry_id):
         if known.domain == "sensor" and known.unique_id not in provided:
             registry.async_remove(known.entity_id)
+    numbers = _plane_numbers(registry, entry, coordinator.planes)
+    for entity in entities:
+        if isinstance(entity, PlaneSensor):
+            entity.suggest_number(numbers[entity.plane_key])
     async_add_entities(entities)
 
     @callback
@@ -121,6 +127,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry
     # The tick counts from the setup, so it falls anywhere in its five minutes:
     # the day's figures and curves turn with the local day, just after midnight.
     entry.async_on_unload(async_track_time_change(hass, _tick, hour=0, minute=0, second=1))
+
+
+def _plane_numbers(registry: er.EntityRegistry, entry: SolarForecastConfigEntry, planes: list[PlaneConfig]) -> dict[str, int]:
+    """The number in the entity ids suggested for the sensors of each
+    plane (`…_plane<n>_…`). Only a sensor created now takes the
+    suggestion. A plane that has sensors keeps their number, so a sensor
+    it gets later sits beside its others. A new plane takes its place in
+    the list, or the next number no other plane's sensors carry: after
+    the first of three planes is removed, a plane added is plane 4, not a
+    second plane 3."""
+    numbered = re.compile(re.escape(f"sensor.{DOMAIN}_{entry_suffix(entry)}_plane") + r"(\d+)_")
+    prefixes = {f"{entry.entry_id}_{plane_prefix(plane.key)}": plane.key for plane in planes}
+    numbers: dict[str, int] = {}
+    in_use: set[int] = set()
+    for known in er.async_entries_for_config_entry(registry, entry.entry_id):
+        match = numbered.match(known.entity_id)
+        if match is None:
+            continue
+        in_use.add(int(match[1]))
+        for prefix, key in prefixes.items():
+            if known.unique_id.startswith(prefix):
+                numbers.setdefault(key, int(match[1]))
+    for plane in planes:
+        if plane.key in numbers:
+            continue
+        number = plane.index + 1
+        while number in in_use:
+            number += 1
+        in_use.add(number)
+        numbers[plane.key] = number
+    return numbers
 
 
 def _kwh(wh: float | None) -> float | None:
@@ -187,7 +224,9 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
 
-    def __init__(self, coordinator: SolarForecastCoordinator, entry: SolarForecastConfigEntry, key: str, suffix: str = "") -> None:
+    def __init__(
+        self, coordinator: SolarForecastCoordinator, entry: SolarForecastConfigEntry, key: str, suffix: str = "", object_suffix: str | None = None
+    ) -> None:
         super().__init__(coordinator)
         self._key = key
         self._entry = entry
@@ -212,7 +251,7 @@ class _Base(CoordinatorEntity[SolarForecastCoordinator], SensorEntity):
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{suffix}{key}"
         # the id suggested on first creation: keeps two plants apart, stays stable on renames
-        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{suffix}{key}"
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(entry)}_{suffix if object_suffix is None else object_suffix}{key}"
         self._attr_device_info = device_info(entry)
         if key in ("energy_today", "energy_tomorrow", "energy_day_after_tomorrow", "energy_remaining_today", "typical_day_energy", *_RANGE_KEYS):
             self._attr_suggested_display_precision = 2
@@ -500,14 +539,21 @@ class PlantSensor(_Base):
 
 
 class PlaneSensor(_Base):
-    """One plane of a plant with several."""
+    """One plane of a plant with several. The sensor belongs to the plane
+    by the plane's own id, not by its place in the list: the planes that
+    stay keep their sensors when another one is removed."""
 
     def __init__(self, coordinator: SolarForecastCoordinator, entry: SolarForecastConfigEntry, key: str, plane: PlaneConfig) -> None:
-        super().__init__(coordinator, entry, key, suffix=f"plane{plane.index + 1}_")
+        super().__init__(coordinator, entry, key, suffix=plane_prefix(plane.key), object_suffix=f"plane{plane.index + 1}_")
         self._plane = plane
+        self.plane_key = plane.key
         self._attr_translation_key = f"plane_{key}"
         self._attr_translation_placeholders = {"plane": plane.label}
         self._attr_entity_registry_enabled_default = key in _PLANE_ENABLED
+
+    def suggest_number(self, number: int) -> None:
+        """The number in the entity id suggested on first creation; before the sensor is added."""
+        self.entity_id = f"sensor.{DOMAIN}_{entry_suffix(self._entry)}_plane{number}_{self._key}"
 
     @property
     def native_value(self) -> Any:

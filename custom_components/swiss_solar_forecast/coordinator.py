@@ -72,6 +72,7 @@ from .const import (
     CONF_INVERTER_KW,
     CONF_KWP,
     CONF_LOSSES,
+    CONF_PLANE_ID,
     CONF_PLANE_LABEL,
     CONF_PLANES,
     CONF_PLANT_INVERTER_KW,
@@ -122,7 +123,7 @@ from .ogd import (
     parse_station_record,
 )
 from .skyview import SkyView
-from .snow import COVER_SHOWN, GROUND_SNOW_MM, SnowState
+from .snow import COVER_SHOWN, GROUND_SNOW_MM, SnowState, rearranged
 from .solar import HourForecast, Plane, forecast_hours, clear_sky_hour, low_sun, plane_power_kw, sun_position
 from .sonnendach import typical_day_kwh
 
@@ -238,6 +239,8 @@ class PlaneConfig:
     roof_irradiation: float = 0.0  # kWh/m²/a on the plane, from the cadastre
     roof_monthly: dict[int, float] = field(default_factory=dict)  # month -> percent of the year
     raw: dict[str, Any] = field(default_factory=dict)
+    # the plane's own id: it stays when other planes are removed, `index` (the place in the list) does not
+    key: str = ""
 
     @property
     def has_roof(self) -> bool:
@@ -289,6 +292,7 @@ def planes_from_entry(entry: ConfigEntry) -> list[PlaneConfig]:
                 roof_irradiation=_f(raw.get(CONF_ROOF_IRRADIATION), 0.0),
                 roof_monthly=monthly,
                 raw=raw,
+                key=str(raw.get(CONF_PLANE_ID) or index + 1),
             )
         )
     return out
@@ -517,7 +521,9 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         if horizon is not None and horizon.matches(self.lat, self.lon):
             self._horizon = horizon
         if self.use_snow:
-            self.snow = SnowState.from_dict(kept.get("snow"), len(self.planes))
+            # the snow is kept per plane in the order of the list: a plane removed or added since, and each keeps its own
+            snow = rearranged(kept.get("snow"), kept.get("snow_planes"), [p.key for p in self.planes])
+            self.snow = SnowState.from_dict(snow, len(self.planes))
         elif kept.get("snow"):
             self._store.async_delay_save(self._kept, _SAVE_DELAY)
         self.frozen = Frozen.from_dict(kept.get("frozen"), self._fingerprint())
@@ -541,6 +547,7 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
             "calibration": self.calibration.as_dict() if self.calibration else None,
             "accuracy": self.accuracy.as_dict() if self.accuracy else None,
             "snow": self.snow.as_dict() if self.snow else None,
+            "snow_planes": [p.key for p in self.planes] if self.snow else None,
             "frozen": self.frozen.as_dict(),
             "station": self._station or None,
             "sky": self.sky.as_dict() if self.sky is not None else None,

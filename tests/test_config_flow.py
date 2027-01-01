@@ -60,6 +60,7 @@ async def test_plant_with_two_cadastre_roofs(hass: HomeAssistant, enable_custom_
     assert result["data"][CONF_POINT_ID] == 800100 and result["data"][CONF_POINT_NAME] == "Zürich"
     planes = result["data"][CONF_PLANES]
     assert len(planes) == 2
+    assert len({plane["plane_id"] for plane in planes}) == 2  # each plane is given its id
     assert planes[0]["label"] == "South-east" and planes[0]["azimuth"] == 140.0 and planes[0]["roof_id"] == 5001 and planes[0]["roof_class"] == 4
     assert planes[1]["label"] == "NE 50° / 23°" and planes[1]["kwp"] == 4.45 and planes[1]["roof_monthly"]["6"] == 13.0
     assert result["result"].unique_id == "47.3700,8.5400:our-roof"
@@ -314,6 +315,15 @@ CARPORT = {"label": "Carport", "kwp": 2.0, "azimuth": 200.0, "tilt": 10.0, "loss
 WITH_CARPORT = [PLANES[0], CARPORT, PLANES[1]]
 
 
+def _bare(planes: list[dict]) -> list[dict]:
+    """The planes without the ids they were given."""
+    return [{key: value for key, value in plane.items() if key != "plane_id"} for plane in planes]
+
+
+def _ids(entry: MockConfigEntry) -> list[str]:
+    return [plane["plane_id"] for plane in entry.data[CONF_PLANES]]
+
+
 def _entry_with(planes: list[dict], **kwargs) -> MockConfigEntry:
     entry = _entry()
     return MockConfigEntry(domain=DOMAIN, unique_id=entry.unique_id, title=entry.title, data={**entry.data, "planes": planes}, **kwargs)
@@ -373,7 +383,8 @@ async def test_reconfigure_keeps_a_plane_entered_by_hand(hass: HomeAssistant, en
         assert result["description_placeholders"]["roof"].startswith("Carport")
         result = await _confirm_planes(hass, result)
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data[CONF_PLANES] == WITH_CARPORT  # the inverter limit of the carport included
+    assert _bare(entry.data[CONF_PLANES]) == WITH_CARPORT  # the inverter limit of the carport included
+    assert len(set(_ids(entry))) == 3
 
 
 async def test_reconfigure_adds_a_second_plane_by_hand(hass: HomeAssistant, enable_custom_integrations, fake_geo) -> None:
@@ -383,6 +394,7 @@ async def test_reconfigure_adds_a_second_plane_by_hand(hass: HomeAssistant, enab
     entry.add_to_hass(hass)
     with patch("custom_components.swiss_solar_forecast.async_setup_entry", return_value=True):
         result = await _reconfigure_to_roofs(hass, entry)
+        before = _ids(entry)
         assert _defaults(result)["roofs"] == ["5001", "keep:1"]
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"roofs": ["manual", "5002", "keep:1", "5001"]})
         garage = {"label": "Garage", "kwp": 4.0, "azimuth": 140, "tilt": 15, **FIGURES}
@@ -390,7 +402,9 @@ async def test_reconfigure_adds_a_second_plane_by_hand(hass: HomeAssistant, enab
     assert result["reason"] == "reconfigure_successful"
     planes = entry.data[CONF_PLANES]
     assert [p["label"] for p in planes] == ["South-east", "Carport", "NE 50° / 23°", "Garage"]
-    assert planes[:2] == [PLANES[0], CARPORT]
+    assert _bare(planes[:2]) == [PLANES[0], CARPORT]
+    # the planes the plant had keep their ids, the two new ones get their own
+    assert _ids(entry)[:2] == before and len(set(_ids(entry))) == 4
     assert planes[2]["roof_id"] == 5002 and "roof_id" not in planes[3]
 
 
@@ -399,10 +413,12 @@ async def test_reconfigure_removes_the_plane_that_is_unticked(hass: HomeAssistan
     entry.add_to_hass(hass)
     with patch("custom_components.swiss_solar_forecast.async_setup_entry", return_value=True):
         result = await _reconfigure_to_roofs(hass, entry)
+        before = _ids(entry)
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"roofs": ["5001", "5002"]})
         result = await _confirm_planes(hass, result)
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data[CONF_PLANES] == PLANES
+    assert _bare(entry.data[CONF_PLANES]) == PLANES
+    assert _ids(entry) == [before[0], before[2]]  # the two that stay are who they were
 
 
 async def test_reconfigure_without_the_cadastre_keeps_every_plane(hass: HomeAssistant, enable_custom_integrations, fake_points) -> None:
@@ -420,7 +436,7 @@ async def test_reconfigure_without_the_cadastre_keeps_every_plane(hass: HomeAssi
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"roofs": _defaults(result)["roofs"]})
         result = await _confirm_planes(hass, result)
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data[CONF_PLANES] == WITH_CARPORT
+    assert _bare(entry.data[CONF_PLANES]) == WITH_CARPORT
 
 
 async def test_two_planes_on_one_roof_are_both_kept(hass: HomeAssistant, enable_custom_integrations, fake_geo) -> None:
@@ -436,7 +452,8 @@ async def test_two_planes_on_one_roof_are_both_kept(hass: HomeAssistant, enable_
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"roofs": ["5001", "keep:1"]})
         result = await _confirm_planes(hass, result)
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data[CONF_PLANES] == [PLANES[0], second]
+    assert _bare(entry.data[CONF_PLANES]) == [PLANES[0], second]
+    assert len(set(_ids(entry))) == 2  # the same roof, two planes
 
 
 async def test_a_meter_serves_one_entry_at_the_setup(hass: HomeAssistant, enable_custom_integrations, fake_points) -> None:
@@ -484,3 +501,20 @@ async def test_a_meter_serves_one_entry_in_the_options(hass: HomeAssistant, enab
         result = await hass.config_entries.options.async_configure(result["flow_id"], {**figures, "yield_sensor": "sensor.pv_total"})
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert first.options["yield_sensor"] == "sensor.pv_total"
+
+
+async def test_options_keep_the_id_of_a_plane(hass: HomeAssistant, enable_custom_integrations) -> None:
+    """Configure changes a plane's figures, not who it is: its sensors stay its sensors."""
+    with_ids = [{**PLANES[0], "plane_id": "0a1b2c3d"}, {**PLANES[1], "plane_id": "4e5f6a7b"}]
+    entry = _entry_with(with_ids)
+    entry.add_to_hass(hass)
+    with patch("custom_components.swiss_solar_forecast.async_setup_entry", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"plane": "0"})
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"label": "Renamed", "kwp": 9.0, "azimuth": 150, "tilt": 25, "losses": 12, "damping": 0.9}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    planes = entry.options[CONF_PLANES]
+    assert [plane["plane_id"] for plane in planes] == ["0a1b2c3d", "4e5f6a7b"]
+    assert planes[0]["label"] == "Renamed" and planes[0]["kwp"] == 9.0 and planes[1] == with_ids[1]
