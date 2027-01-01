@@ -79,10 +79,11 @@ async def test_a_day_without_a_forecast_has_no_best_hours(hass: HomeAssistant, e
     freezer.move_to(datetime(2026, 6, 21, 10, 15, tzinfo=UTC))
     await hass.config.async_set_time_zone("Europe/Zurich")
     await _setup(hass, _entry())
-    later = datetime(2026, 7, 21, 10, 15, tzinfo=UTC)  # long after the run's last hour
+    later = datetime(2026, 7, 21, 10, 15, tzinfo=UTC)  # long after the last hour of what the run holds
     freezer.move_to(later)
-    async_fire_time_changed(hass, later)
-    await hass.async_block_till_done()
+    with patch(FIND, return_value=later.replace(hour=4, minute=0)):  # a run of that day, with hours of June only
+        async_fire_time_changed(hass, later)
+        await hass.async_block_till_done()
     best = hass.states.get(PREFIX + "best_hours_today")
     assert best.state == "unknown"
     assert best.attributes["end"] is None and best.attributes["energy"] is None and best.attributes["share_of_day"] is None

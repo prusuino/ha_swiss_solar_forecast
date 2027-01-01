@@ -17,7 +17,7 @@ from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfPower, UnitO
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -68,6 +68,7 @@ _META: dict[str, tuple[SensorDeviceClass | None, str | None, SensorStateClass | 
     "accuracy_7_days": (None, "%", SensorStateClass.MEASUREMENT, True, EntityCategory.DIAGNOSTIC),
     "accuracy_30_days": (None, "%", SensorStateClass.MEASUREMENT, True, EntityCategory.DIAGNOSTIC),
 }
+_TRAFFIC_KEYS = ("requests_today", "bytes_today")  # totals that start again every local day
 _RANGE_KEYS = ("energy_today_low", "energy_today_high", "energy_tomorrow_low", "energy_tomorrow_high")
 _ROOF_KEYS = ("typical_day_energy", "forecast_vs_typical")
 _ACCURACY_DAYS = {"accuracy_7_days": 7, "accuracy_30_days": 30}
@@ -117,6 +118,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarForecastConfigEntry
                 entity.async_write_ha_state()
 
     entry.async_on_unload(async_track_time_interval(hass, _tick, _TICK))
+    # The tick counts from the setup, so it falls anywhere in its five minutes:
+    # the day's figures and curves turn with the local day, just after midnight.
+    entry.async_on_unload(async_track_time_change(hass, _tick, hour=0, minute=0, second=1))
 
 
 def _kwh(wh: float | None) -> float | None:
@@ -260,6 +264,13 @@ class PlantSensor(_Base):
 
     # the curve changes with every run and would fill the database
     _unrecorded_attributes = frozenset({"forecast"})
+
+    @property
+    def last_reset(self) -> datetime | None:
+        """Since when the day's traffic counters count: they start again with the local day."""
+        if self._key in _TRAFFIC_KEYS:
+            return self.coordinator.data.traffic_day
+        return None
 
     @property
     def native_value(self) -> Any:

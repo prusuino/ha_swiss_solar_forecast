@@ -405,20 +405,30 @@ async def async_find_latest_run(
 
 async def async_catalogue_latest_run(session: aiohttp.ClientSession) -> datetime | None:
     """Fallback discovery through the STAC catalogue, should the file-name
-    pattern ever change: the newest run named in the newest day's item."""
+    pattern ever change: the newest run named in the newest day's item.
+    An answer of another shape is an OgdError; entries that are not what
+    an item or a file name looks like are passed over."""
     body = await _fetch(session, f"{STAC_BASE}/{COLLECTION_FORECAST}/items?limit=3")
     import json
 
     try:
         items = json.loads(body)["features"]
-    except (ValueError, KeyError) as err:
+    except (ValueError, KeyError, TypeError) as err:
         raise OgdError("STAC answer is not what was expected") from err
+    if not isinstance(items, list):
+        raise OgdError("STAC answer is not what was expected")
     runs: list[datetime] = []
     for item in items:
-        for key in item.get("assets", {}):
-            parts = key.split(".")
+        assets = item.get("assets") if isinstance(item, dict) else None
+        if not isinstance(assets, dict):
+            continue
+        for key in assets:
+            parts = key.split(".") if isinstance(key, str) else []
             if len(parts) >= 4 and len(parts[2]) == 12 and parts[2].isdigit():
-                runs.append(datetime.strptime(parts[2], "%Y%m%d%H%M").replace(tzinfo=UTC))
+                try:
+                    runs.append(datetime.strptime(parts[2], "%Y%m%d%H%M").replace(tzinfo=UTC))
+                except ValueError:
+                    continue
     return max(runs) if runs else None
 
 

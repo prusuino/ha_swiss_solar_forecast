@@ -74,6 +74,7 @@ async def test_the_sensors_are_plain_numbers(hass: HomeAssistant, enable_custom_
     assert attributes["factor"] == 0.5 and attributes["days"] == 20 and attributes["unit_of_measurement"] == "kWh"
 
 
+@freeze_time(datetime(2026, 6, 21, 10, 15, tzinfo=UTC))
 async def test_no_yield_meter_no_range(hass: HomeAssistant, enable_custom_integrations, fake_forecast) -> None:
     await _setup(hass, _entry())
     assert hass.states.get(PREFIX + "energy_tomorrow_low") is None

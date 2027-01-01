@@ -226,6 +226,7 @@ async def test_an_entry_on_a_station_waits_for_the_point_list(hass: HomeAssistan
     assert entry.state is ConfigEntryState.SETUP_RETRY and entry.data["point_type"] == 1
 
 
+@freeze_time(NOW)
 async def test_a_postal_code_point_asks_for_no_list(hass: HomeAssistant, enable_custom_integrations, fake_forecast) -> None:
     with patch(POINT_LIST, side_effect=AssertionError("not needed")) as point_list:
         await _setup(hass, _entry())
@@ -426,6 +427,7 @@ async def test_a_frozen_meter_that_catches_up_keeps_the_day_right(hass: HomeAssi
     assert hass.states.get(PREFIX + "energy_today").attributes["measured_hours"] == 3
 
 
+@freeze_time(NOW)
 async def test_no_yield_meter_no_calibration(hass: HomeAssistant, enable_custom_integrations, fake_forecast) -> None:
     entry = _entry()
     await _setup(hass, entry)

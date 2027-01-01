@@ -193,6 +193,32 @@ async def test_latest_run_from_the_catalogue() -> None:
         await async_catalogue_latest_run(FakeSession({url: b'{"other": 1}'}))
 
 
+@pytest.mark.parametrize(
+    "body",
+    [b"[]", b"null", b"7", b'"busy"', b'{"features": 5}', b'{"features": {"assets": {}}}', b'{"features": null}'],
+)
+async def test_a_catalogue_answer_of_another_shape_is_one_kind_of_error(body: bytes) -> None:
+    url = f"{STAC_BASE}/{COLLECTION_FORECAST}/items?limit=3"
+    with pytest.raises(OgdError, match="STAC answer"):
+        await async_catalogue_latest_run(FakeSession({url: body}))
+
+
+async def test_odd_entries_of_the_catalogue_are_passed_over() -> None:
+    url = f"{STAC_BASE}/{COLLECTION_FORECAST}/items?limit=3"
+    catalogue = {
+        "features": [
+            "text",
+            None,
+            {"assets": ["vnut12.lssw.202611081100.tre200h0.csv"]},
+            {"assets": {"vnut12.lssw.999999999999.tre200h0.csv": {}, "vnut12.lssw.202611080900.tre200h0.csv": None}},
+            {"assets": None},
+        ]
+    }
+    assert await async_catalogue_latest_run(FakeSession({url: json.dumps(catalogue).encode()})) == RUN
+    only_odd = {"features": ["text", {"assets": {"vnut12.lssw.999999999999.tre200h0.csv": {}}}]}
+    assert await async_catalogue_latest_run(FakeSession({url: json.dumps(only_odd).encode()})) is None
+
+
 # --- byte ranges -------------------------------------------------------------------
 
 

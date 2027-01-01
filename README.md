@@ -292,7 +292,7 @@ forecast:
     value: 5120
 ```
 
-`start` and `end` are in local time, `value` is the mean power of the hour in W for the whole plant. The night's hours are in the list with 0. The attribute is not written to the database.
+`start` and `end` are in local time, `value` is the mean power of the hour in W for the whole plant. The night's hours are in the list with 0, as far as the model run in use reaches back: its data start at midnight UTC, so after the first run of a new UTC day today's list begins an hour or two after local midnight and has 23 or 22 entries, not 24. The attribute is not written to the database.
 
 A tool that reads a forecast from an entity attribute needs these names: the attribute `forecast`, the time in `start`, the power in `value`, and no scaling, as the values are in W already. To cover today and tomorrow, give it both sensors.
 

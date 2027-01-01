@@ -131,6 +131,10 @@ _LOGGER = logging.getLogger(__name__)
 _CHECK_INTERVAL = timedelta(minutes=15)
 # A kept run older than this is no forecast any more: the entities go unavailable.
 _FORECAST_MAX_AGE = timedelta(hours=12)
+# A run caught while it was still being uploaded lacks some files: they are asked for again on
+# the next wakes, this many times per run. A file that did not come by then is not run after in
+# the runs that follow, until it could be read once.
+_MISSING_RETRIES = 4
 # A costly series is read again when the run it came from is this old.
 _KEPT_PARAM_AGE = {param: timedelta(hours=hours) for param, hours in KEPT_PARAM_HOURS.items()}
 # The terrain is read once; after a failure the next try waits, longer each time.
@@ -460,6 +464,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._series: dict[str, list[tuple[datetime, float | None]]] = {}
         self._series_run: dict[str, datetime] = {}  # the run every series in use was read from
         self._warned_run: datetime | None = None
+        self._missing_tries = 0  # second reads of the files the run in use lacked
+        self._given_up: set[str] = set()  # files that did not come in all those tries
         self.issues = IssueReporter(hass, entry.entry_id)
         self.use_horizon = bool(entry.options.get(CONF_HORIZON, True))
         self.yield_sensor = str(entry.options.get(CONF_YIELD_SENSOR) or "")
@@ -1117,6 +1123,33 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         self._store.async_delay_save(self._kept, _SAVE_DELAY)
         return per_plane, plant, raw_plant
 
+    async def _async_read_missing(self, session: Any, snap: ForecastSnapshot, run: datetime) -> None:
+        """The files the run in use lacked when it was read, asked for once
+        more: MeteoSwiss uploads a run file by file, and a wake can fall
+        into that. Only those files are read, a few times per run at most,
+        and what came is worked into the forecast."""
+        wanted = tuple(param for param in snap.missing if param not in self._given_up)
+        if not wanted:
+            return
+        self._missing_tries += 1
+        try:
+            data = await async_fetch_forecast(session, run, self.point, wanted)
+        except OgdError as err:
+            data = None
+            _LOGGER.debug("Run %s: still not read: %s (%s)", run, ", ".join(wanted), err)
+        if data is not None:
+            self._account(snap, data.stats.requests, data.stats.bytes)
+            snap.last_requests += data.stats.requests
+            snap.last_bytes += data.stats.bytes
+            for param, series in data.series.items():
+                self._series[param] = series
+                self._series_run[param] = run
+            snap.missing = [param for param in snap.missing if param not in data.series]
+            if data.series:
+                self._compute(snap)
+        if self._missing_tries >= _MISSING_RETRIES:
+            self._given_up |= {param for param in wanted if param in snap.missing}
+
     async def _async_fetch(self) -> ForecastSnapshot:
         session = async_get_clientsession(self.hass)
         snap = self._snapshot
@@ -1124,20 +1157,29 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         probe = ReadStats()
         try:
             run = await async_find_latest_run(session, now, stats=probe)
-            if run is None:
-                probe.requests += 1
-                run = await async_catalogue_latest_run(session)
         except OgdUnavailable as err:
             if self._usable(snap, now):
                 _LOGGER.debug("Run check failed, keeping run %s: %s", snap.run, err)
                 return snap
             raise _failed("forecast_unreachable", str(err), error=str(err)) from err
-        self._account(snap, probe.requests, 0)
         if run is None:
+            # The catalogue is only a second way to a run: whatever goes wrong with it, it names none.
+            probe.requests += 1
+            try:
+                run = await async_catalogue_latest_run(session)
+            except OgdError as err:
+                _LOGGER.debug("The catalogue names no run: %s", err)
+        self._account(snap, probe.requests, 0)
+        if run is not None and now - run > _FORECAST_MAX_AGE:
+            run = None  # too old to be a forecast, wherever it was found
+        kept_run = None if snap.run is None else snap.run if snap.run.tzinfo else snap.run.replace(tzinfo=timezone.utc)
+        if run is None or (kept_run is not None and snap.plant.hours and run < kept_run):
+            # no run, or an older one than the run in use
             if self._usable(snap, now):
                 return snap
             raise _failed("no_forecast_run", "MeteoSwiss has published no local forecast run for the last hours")
-        if run == snap.run and snap.plant.hours:
+        if run == kept_run and snap.plant.hours:
+            await self._async_read_missing(session, snap, run)
             return snap
         params = tuple(p for p in HOURLY_PARAMS if not self._kept_serves(p, run))
         try:
@@ -1169,6 +1211,8 @@ class SolarForecastCoordinator(DataUpdateCoordinator[ForecastSnapshot]):
         snap.run = run
         snap.fetched = now
         snap.missing = [param for param in data.missing if param not in series]
+        self._missing_tries = 0
+        self._given_up -= set(data.series)
         self._compute(snap)
         if data.missing:
             _LOGGER.debug("Run %s: parameters not read: %s", run, ", ".join(data.missing))

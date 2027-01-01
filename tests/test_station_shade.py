@@ -4,6 +4,7 @@ and what leaves with the diagnostics."""
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 
@@ -14,7 +15,7 @@ from custom_components.swiss_solar_forecast.ogd import OgdUnavailable, Station
 from custom_components.swiss_solar_forecast.solar import SunPosition
 
 from .conftest import WINTER_RUN, clear_sky_run, record_file, station_day
-from .test_init import NOW, PREFIX, STORE_KEY, _entry, _full_hour, _setup
+from .test_init import FIND, NOW, PREFIX, STORE_KEY, _entry, _full_hour, _setup
 
 LAT, LON = 47.3769, 8.5417
 STEP = timedelta(minutes=10)
@@ -81,7 +82,8 @@ async def test_a_station_in_the_shade_is_not_asked(hass: HomeAssistant, enable_c
 
     # in the evening the sun stands behind the ridge: the station receives a fraction, under a cloudless sky
     radiation.return_value = (_measured(0.15, _at(16, 40)), 2000)
-    await _full_hour(hass, freezer, _at(16, 41))
+    with patch(FIND, return_value=_at(12)):  # by the evening a later run is out (with the same weather)
+        await _full_hour(hass, freezer, _at(16, 41))
     found = hass.states.get(PREFIX + "station_correction")
     assert found.state == "unknown" and found.attributes["station_in_shade"] is True and found.attributes["measured_w_m2"] is None
     # the hours ahead stay as the forecast has them, and the record is not read again that day
@@ -101,7 +103,8 @@ async def test_without_a_record_the_station_is_taken_at_its_word(hass: HomeAssis
     before = _hours(hass)
 
     radiation.return_value = (_measured(0.15, _at(16, 40)), 2000)
-    await _full_hour(hass, freezer, _at(16, 41))
+    with patch(FIND, return_value=_at(12)):  # by the evening a later run is out (with the same weather)
+        await _full_hour(hass, freezer, _at(16, 41))
     found = hass.states.get(PREFIX + "station_correction")
     # its word changes the hours ahead (the planes here face away from the evening sun: a clouded sky gives them more)
     assert found.state == "30" and _hours(hass)[_at(17)] != before[_at(17)]
